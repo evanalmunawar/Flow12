@@ -25,6 +25,7 @@ directories = "5"
 glob = "0.3"
 ureq = "3"
 boa_engine = "0.22"
+croner = "5"
 
 [dev-dependencies]
 tempfile = "=3.14.0"

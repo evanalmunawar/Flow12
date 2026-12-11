@@ -17,18 +17,28 @@ Lihat [docs/architecture.md](../../docs/architecture.md) untuk penjelasan arsite
 ```
 core/daemon/
 ├── src/
-│   ├── main.rs         ← entry point daemon
-│   ├── scheduler/      ← logic cron & file watch
-│   ├── executor/       ← execution engine, implementasi tiap node
-│   ├── ipc/            ← server IPC untuk komunikasi dengan UI
-│   └── storage/        ← baca/tulis workflow & log ke disk
+│   ├── main.rs         ← entry point & perintah CLI
+│   ├── model.rs        ← model data & validasi workflow
+│   ├── storage.rs      ← baca/tulis workflow
+│   ├── executor.rs     ← execution engine
+│   ├── nodes.rs        ← node Shell & File
+│   ├── http.rs         ← node HTTP Request
+│   ├── script.rs       ← node Condition & Transform
+│   ├── scheduler.rs    ← pemicu cron & pantau file
+│   └── run_log.rs      ← log eksekusi
+├── tests/              ← test node & scheduler
 └── README.md           ← file ini
 ```
+
+IPC server belum dibuat.
 
 ## Menjalankan untuk Development
 
 ```bash
-cargo run
+cargo run                  # daftar workflow
+cargo run -- new "Coba"    # buat workflow kosong
+cargo run -- run <id>      # jalankan sekali
+cargo run -- daemon        # jadwal & pantau file
 ```
 
 ## Test

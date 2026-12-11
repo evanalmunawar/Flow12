@@ -2,6 +2,8 @@
 
 ## Gambaran Besar
 
+> Status: sisi daemon (scheduler, pantau file, eksekusi, log) sudah ada. IPC dan `apps/desktop` belum, jadi bagian tentang keduanya di bawah adalah rancangan.
+
 Flow12 terdiri dari **dua proses terpisah** yang berjalan independen satu sama lain:
 
 ```

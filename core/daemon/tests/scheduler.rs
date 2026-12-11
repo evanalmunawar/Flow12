@@ -1,0 +1,105 @@
+//! Test pemicu jadwal dan pantau file.
+
+use chrono::{DateTime, Local, TimeZone};
+use flow12d::executor::{execute_with, DefaultRunner};
+use flow12d::model::{NodeKind, Workflow};
+use flow12d::scheduler::Scheduler;
+use std::path::Path;
+
+fn workflow(trigger: NodeKind) -> Workflow {
+    let mut wf = Workflow::new_empty("Tes");
+    wf.nodes.get_mut(&wf.entry_node.clone()).unwrap().kind = trigger;
+    wf
+}
+
+fn jadwal(cron_expr: &str) -> Workflow {
+    workflow(NodeKind::TriggerSchedule {
+        cron_expr: cron_expr.into(),
+    })
+}
+
+fn pantau(dir: &Path) -> Workflow {
+    workflow(NodeKind::TriggerFileWatch {
+        path: dir.display().to_string(),
+        pattern: Some("*.txt".into()),
+    })
+}
+
+fn jam(menit: u32, detik: u32) -> DateTime<Local> {
+    Local
+        .with_ymd_and_hms(2026, 1, 15, 10, menit, detik)
+        .unwrap()
+}
+
+#[test]
+fn jadwal_memicu_sekali_per_waktu() {
+    let wfs = [jadwal("*/5 * * * *")];
+    let mut s = Scheduler::default();
+    assert!(s.tick(&wfs, jam(1, 0)).is_empty());
+    assert!(s.tick(&wfs, jam(4, 59)).is_empty());
+    assert_eq!(s.tick(&wfs, jam(5, 1)).len(), 1);
+    s.finished(wfs[0].id);
+    assert!(s.tick(&wfs, jam(5, 3)).is_empty());
+    assert_eq!(s.tick(&wfs, jam(10, 0)).len(), 1);
+}
+
+#[test]
+fn workflow_yang_masih_berjalan_tidak_dimulai_lagi() {
+    let wfs = [jadwal("* * * * *")];
+    let mut s = Scheduler::default();
+    s.tick(&wfs, jam(0, 30));
+    assert_eq!(s.tick(&wfs, jam(1, 0)).len(), 1);
+    assert!(s.tick(&wfs, jam(2, 0)).is_empty());
+    s.finished(wfs[0].id);
+    assert_eq!(s.tick(&wfs, jam(3, 0)).len(), 1);
+}
+
+#[test]
+fn nonaktif_dan_cron_rusak_tidak_memicu() {
+    let mut mati = jadwal("* * * * *");
+    mati.enabled = false;
+    let wfs = [mati, jadwal("bukan cron")];
+    let mut s = Scheduler::default();
+    assert!(s.tick(&wfs, jam(0, 0)).is_empty());
+    assert!(s.tick(&wfs, jam(30, 0)).is_empty());
+}
+
+#[test]
+fn file_baru_memicu_setelah_stabil() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::write(tmp.path().join("lama.txt"), "x").unwrap();
+    let wfs = [pantau(tmp.path())];
+    let mut s = Scheduler::default();
+    assert!(s.tick(&wfs, jam(0, 0)).is_empty());
+
+    let baru = tmp.path().join("baru.txt");
+    std::fs::write(&baru, "isi").unwrap();
+    std::fs::write(tmp.path().join("abaikan.jpg"), "isi").unwrap();
+    assert!(s.tick(&wfs, jam(0, 2)).is_empty());
+    let jobs = s.tick(&wfs, jam(0, 4));
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].input, baru.display().to_string());
+
+    let run = execute_with(&jobs[0].workflow, &DefaultRunner, &jobs[0].input).unwrap();
+    assert_eq!(run.steps[0].output, jobs[0].input);
+}
+
+#[test]
+fn file_dihapus_memicu_dan_tulisan_workflow_sendiri_tidak() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("a.txt");
+    std::fs::write(&file, "x").unwrap();
+    let wfs = [pantau(tmp.path())];
+    let mut s = Scheduler::default();
+    s.tick(&wfs, jam(0, 0));
+
+    std::fs::remove_file(&file).unwrap();
+    s.tick(&wfs, jam(0, 2));
+    assert_eq!(s.tick(&wfs, jam(0, 4)).len(), 1);
+
+    std::fs::write(tmp.path().join("hasil.txt"), "dari workflow").unwrap();
+    s.finished(wfs[0].id);
+    for detik in [6, 8, 10] {
+        assert!(s.tick(&wfs, jam(0, detik)).is_empty());
+    }
+}

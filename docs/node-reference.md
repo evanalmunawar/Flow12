@@ -16,11 +16,11 @@ Node yang memulai eksekusi sebuah workflow. Setiap workflow harus diawali dengan
 
 | Node | Deskripsi | Input | Output |
 |---|---|---|---|
-| **HTTP Request** | Mengirim request HTTP (GET/POST/dst) ke URL tertentu | URL, method, header, body | Response body, status code |
-| **Run Shell Command** | Menjalankan perintah shell/command system | Command, argumen, working directory | stdout, stderr, exit code |
+| **HTTP Request** | Mengirim request HTTP (GET/POST/dst) ke URL tertentu | URL, method, header, body | Response body (status di luar 2xx dianggap gagal) |
+| **Run Shell Command** | Menjalankan perintah shell/command system | Command, argumen, working directory | stdout (exit code bukan 0 dianggap gagal, disertai stderr) |
 | **Read File** | Membaca isi file dari path tertentu | Path file | Isi file |
-| **Write File** | Menulis/menimpa isi file ke path tertentu | Path file, konten | Status sukses/gagal |
-| **List Files** | Mendapatkan daftar file dalam sebuah folder (opsional filter pola nama) | Path folder, pola filter | Daftar path file |
+| **Write File** | Menulis/menimpa isi file ke path tertentu | Path file, konten | Path file yang ditulis |
+| **List Files** | Mendapatkan daftar file dalam sebuah folder (opsional filter pola nama) | Path folder, pola filter | Daftar path file, urut abjad, satu per baris |
 
 ## Logic Node
 
@@ -28,6 +28,24 @@ Node yang memulai eksekusi sebuah workflow. Setiap workflow harus diawali dengan
 |---|---|
 | **Condition** | Mengevaluasi kondisi (if/else) berdasarkan output node sebelumnya, menentukan cabang mana yang dijalankan selanjutnya |
 | **Transform** | Mengolah data memakai expression JavaScript kecil (misal: mengubah format JSON hasil HTTP Request) |
+
+## Perilaku Node
+
+- Node berjalan berurutan. Kalau satu node gagal, eksekusi berhenti.
+- `{{prev.output}}` berlaku di argumen dan folder kerja Shell Command, path dan konten node file, serta URL, header, dan body HTTP.
+- Awalan `~` pada path dibuka ke folder home.
+- **Shell Command** menjalankan program langsung tanpa shell. Untuk pipe atau perintah bawaan pakai `sh -c` / `cmd /C`, dan jangan sisipkan `{{prev.output}}` ke dalam skripnya. Belum ada batas waktu.
+- **Write File** menimpa file lama dan membuat folder induk.
+- **HTTP Request** punya batas waktu 30 detik.
+- **Condition** dan **Transform** menyediakan `prev` (teks) dan `json` (hasil parse, atau `null`). Condition harus menghasilkan boolean dan meneruskan data apa adanya. Hasil Transform selain string diubah jadi JSON. Putaran dibatasi 1.000.000 kali.
+
+## Perilaku Trigger (`flow12d daemon`)
+
+- Daemon memeriksa tiap 2 detik; perubahan workflow langsung berlaku. Jalankan satu daemon saja.
+- **Schedule** memakai waktu lokal. Jadwal yang terlewat saat daemon mati tidak disusulkan.
+- **File Watch** memantau satu folder (tanpa subfolder). Memicu setelah isi folder stabil, dengan output berupa path yang baru, berubah, atau dihapus.
+- File yang sudah ada saat daemon mulai, dan perubahan selama workflow itu berjalan, **tidak** memicu. Ini mencegah workflow memicu dirinya sendiri.
+- Workflow yang masih berjalan tidak dimulai lagi.
 
 ## Contoh Alur: Kompres Foto Otomatis
 

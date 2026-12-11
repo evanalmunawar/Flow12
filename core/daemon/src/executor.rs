@@ -31,7 +31,10 @@ impl NodeRunner for DefaultRunner {
     fn run(&self, node: &Node, prev_output: &str) -> Result<Outcome, String> {
         let mut next = node.next.clone();
         let output = match &node.kind {
-            NodeKind::TriggerManual => prev_output.to_string(),
+            // Trigger meneruskan input dari pemicunya.
+            NodeKind::TriggerManual
+            | NodeKind::TriggerSchedule { .. }
+            | NodeKind::TriggerFileWatch { .. } => prev_output.to_string(),
             NodeKind::HttpRequest {
                 url,
                 method,
@@ -64,12 +67,6 @@ impl NodeRunner for DefaultRunner {
                 prev_output.to_string()
             }
             NodeKind::Transform { expression } => script::transform(expression, prev_output)?,
-            NodeKind::TriggerSchedule { .. } | NodeKind::TriggerFileWatch { .. } => {
-                return Err(format!(
-                    "jenis node '{}' belum didukung",
-                    node.kind.type_name()
-                ))
-            }
         };
         Ok(Outcome { output, next })
     }
@@ -114,6 +111,15 @@ pub fn execute(
     workflow: &Workflow,
     runner: &dyn NodeRunner,
 ) -> Result<Execution, ValidationError> {
+    execute_with(workflow, runner, "")
+}
+
+/// Seperti [`execute`], dengan input awal untuk node trigger.
+pub fn execute_with(
+    workflow: &Workflow,
+    runner: &dyn NodeRunner,
+    input: &str,
+) -> Result<Execution, ValidationError> {
     workflow.validate()?;
 
     let mut execution = Execution {
@@ -125,7 +131,7 @@ pub fn execute(
     };
 
     let mut current = Some(workflow.entry_node.clone());
-    let mut prev_output = String::new();
+    let mut prev_output = input.to_string();
 
     // Aman dari loop tanpa henti: `validate` sudah menolak alur berputar.
     while let Some(id) = current {

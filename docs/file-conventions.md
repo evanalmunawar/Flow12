@@ -10,11 +10,13 @@ Semua data Flow12 disimpan di satu folder root per-user:
 |---|---|
 | Linux | `~/.local/share/flow12/` |
 | macOS | `~/Library/Application Support/flow12/` |
-| Windows | `%APPDATA%\flow12\` |
+| Windows | `%APPDATA%\flow12\data\` |
 
 Folder ini diawali titik (atau berada di lokasi data aplikasi standar OS) secara sengaja — ini menandakan **"folder internal aplikasi, jangan diutak-atik manual kecuali tahu apa yang dilakukan."**
 
 ## Struktur di Dalamnya
+
+> Saat ini yang sudah dibuat daemon hanya `workflows/` dan `logs/flow12d.log` (satu baris JSON per eksekusi). `config.toml`, `tmp/`, rotasi, dan pembersihan otomatis masih rencana.
 
 ```
 flow12/

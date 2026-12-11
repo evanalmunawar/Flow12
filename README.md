@@ -33,7 +33,19 @@ Flow yang biasanya butuh script custom, sekarang disusun lewat node yang tinggal
 
 ---
 
-## Fitur Utama (v1)
+## Status
+
+Masih tahap awal. **Daemon sudah jalan** (semua node, jadwal cron, pantau file, log), tetapi aplikasi desktop dan installer **belum ada**.
+
+## Mencoba Daemon
+
+```bash
+cargo run -p flow12d -- new "Coba"     # buat workflow, mencetak ID
+cargo run -p flow12d -- run <id>       # jalankan sekali
+cargo run -p flow12d -- daemon         # jalankan jadwal & pantau file
+```
+
+## Fitur Utama (target v1)
 
 - 🖱️ **Kanvas drag-and-drop** — susun workflow tanpa nulis kode berulang
 - 🔄 **Jalan di background** — daemon terpisah, tetap aktif walau window ditutup
@@ -47,6 +59,8 @@ Lihat rencana fitur selanjutnya (termasuk integrasi AI agent via MCP) di [docs/r
 ---
 
 ## Unduh
+
+> Belum ada rilis. Tabel ini rencana format installer setelah aplikasi desktop selesai.
 
 | Platform | Unduhan |
 |---|---|

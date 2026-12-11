@@ -6,12 +6,13 @@ Status pengembangan dan rencana ke depan. Dokumen ini akan terus diperbarui seir
 
 Target: automasi harian yang nyata (bukan sekadar demo), 100% lokal.
 
-- [ ] Daemon (`flow12d`) berjalan sebagai proses background independen
+- [ ] Daemon (`flow12d`) berjalan sebagai proses background independen (`flow12d daemon` sudah ada, masih di depan terminal)
 - [ ] Kanvas drag-and-drop (Tauri + React Flow)
-- [ ] Trigger: Manual, Schedule (cron), File Watch
-- [ ] Node dasar: HTTP Request, Run Shell Command, Read/Write File, Transform (JS), Condition
+- [x] Trigger: Manual, Schedule (cron), File Watch
+- [x] Node dasar: HTTP Request, Run Shell Command, Read/Write File, Transform (JS), Condition
+- [ ] IPC antara daemon dan UI
 - [ ] Execution log viewer di UI
-- [ ] Workflow tersimpan sebagai file JSON lokal
+- [x] Workflow tersimpan sebagai file JSON lokal
 - [ ] Installer untuk Windows, macOS, Linux (lewat GitHub Actions)
 
 ## v1.x — Penyempurnaan

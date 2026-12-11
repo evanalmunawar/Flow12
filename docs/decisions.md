@@ -58,3 +58,15 @@ Format tiap entri: **Keputusan** → **Alasan** → **Alternatif yang dipertimba
 **Alasan:** Menyediakan model AI sendiri menambah kompleksitas besar (biaya, hosting/inferensi, maintenance) yang bertentangan dengan filosofi "ringan, lokal, tanpa server". Dengan MCP, Flow12 cukup mengekspos workflow/node sebagai *tools* yang bisa dipanggil AI assistant eksternal milik user.
 
 Detail lebih lanjut akan ditambahkan mendekati waktu pengerjaan v2 — lihat [roadmap.md](roadmap.md).
+
+---
+
+## 6. Library daemon: boa, ureq, dan polling
+
+**Keputusan:** JavaScript memakai `boa_engine`, HTTP memakai `ureq`, cron memakai `croner`, dan pantau file memakai polling tiap 2 detik.
+
+**Alasan:** `boa` murni Rust sehingga tidak butuh compiler C di tiap platform. `ureq` kecil dan sinkron, cocok dengan eksekusi satu thread per workflow. Polling berperilaku sama di semua OS dan mudah dites di CI.
+
+**Alternatif yang dipertimbangkan:**
+- *rquickjs* — butuh compiler C
+- *notify* (event dari OS) — bisa dipakai nanti kalau polling terasa berat untuk folder besar

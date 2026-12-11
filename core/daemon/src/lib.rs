@@ -9,5 +9,6 @@ pub mod http;
 pub mod model;
 pub mod nodes;
 pub mod run_log;
+pub mod scheduler;
 pub mod script;
 pub mod storage;
