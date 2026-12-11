@@ -2,7 +2,10 @@
 resolver = "2"
 members = [
     "core/daemon",
-    "apps/desktop/src-tauri",
+    # "apps/desktop/src-tauri" akan ditambahkan kembali saat scaffold
+    # Tauri dikerjakan (lihat docs/roadmap.md). Dikomentari sementara
+    # supaya `cargo build`/`cargo test` dari root tetap valid selama
+    # folder tersebut belum berisi crate yang sebenarnya.
 ]
 
 [workspace.package]
@@ -11,3 +14,4 @@ edition = "2021"
 license = "Apache-2.0"
 authors = ["M. Evan Almunawar (Kudo) and Flow12 contributors"]
 repository = "https://github.com/mea-ecosystem/flow12"
+
