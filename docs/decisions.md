@@ -1,0 +1,60 @@
+# Catatan Keputusan Teknis (Decisions)
+
+Dokumen ini mencatat keputusan teknis penting beserta alasannya, supaya kontributor baru paham konteks di balik pilihan yang sudah diambil — dan tidak perlu re-debate dari nol tanpa informasi baru.
+
+Format tiap entri: **Keputusan** → **Alasan** → **Alternatif yang dipertimbangkan**.
+
+---
+
+## 1. Tauri + React, bukan Electron atau Flutter
+
+**Keputusan:** UI desktop dibangun dengan Tauri (shell Rust + webview native) dan React (dengan React Flow untuk kanvas node).
+
+**Alasan:**
+- Tauri menghasilkan binary native asli (bukan PWA/web wrapper), memakai webview bawaan OS — ukuran installer jauh lebih kecil dibanding Electron (tidak bundling Chromium)
+- Rust di sisi Tauri shell bisa berbagi tipe data/logic dengan `core/daemon` yang juga Rust
+- Ekosistem React Flow untuk editor node-based visual jauh lebih matang dibanding opsi setara di Flutter, yang akan memerlukan membangun node editor dari nol
+
+**Alternatif yang dipertimbangkan:**
+- *Electron* — ditolak karena ukuran bundle jauh lebih besar dan resource usage lebih berat, kurang cocok untuk app yang "jalan terus di background"
+- *Flutter* — rendering native-nya bagus, tapi komunikasi ke daemon Rust perlu FFI tambahan (`flutter_rust_bridge`), dan tidak ada ekosistem node-editor yang siap pakai setara React Flow
+
+---
+
+## 2. Daemon dan UI sebagai dua proses terpisah
+
+**Keputusan:** Eksekusi workflow (`core/daemon`, binary `flow12d`) berjalan sebagai proses independen dari UI, berkomunikasi lewat IPC lokal.
+
+**Alasan:** Lihat penjelasan lengkap di [architecture.md](architecture.md#kenapa-dipisah-jadi-dua-proses). Intinya: workflow harus tetap berjalan walau UI ditutup, dan ini juga memperjelas batas keamanan (semua eksekusi melewati satu titik kontrol).
+
+**Alternatif yang dipertimbangkan:**
+- *UI dan logic eksekusi dalam satu proses* (cukup minimize ke tray) — ditolak karena menutup app sepenuhnya akan menghentikan semua automasi yang sedang berjalan, bertentangan dengan tujuan "beneran dipakai harian"
+
+---
+
+## 3. Expression/Transform node pakai JavaScript (bukan Python di v1)
+
+**Keputusan:** Node Transform/Expression di v1 memakai JavaScript, dieksekusi lewat embedded JS engine di dalam daemon Rust (bukan memanggil Node.js eksternal).
+
+**Alasan:** JS adalah bahasa yang paling luas dipahami (termasuk oleh AI assistant yang membantu menyusun expression), dan embedded engine (seperti `rquickjs`/`boa`) tidak memerlukan runtime eksternal terinstall di mesin user.
+
+**Alternatif yang dipertimbangkan:**
+- *Python* — direncanakan sebagai tambahan di fase berikutnya (lewat subprocess), bukan dihilangkan. Ditunda di v1 karena membutuhkan Python terinstall di sistem user, yang tidak bisa dijamin ada di semua mesin.
+
+---
+
+## 4. Tidak ada webhook publik di v1
+
+**Keputusan:** Trigger yang didukung v1 hanya Manual, Schedule (cron), dan File Watch. Webhook (menerima HTTP request dari luar) ditunda.
+
+**Alasan:** Mendukung webhook publik memerlukan membuka port/expose ke jaringan atau memakai tunnel service eksternal — bertentangan dengan prinsip inti "tanpa server, tanpa expose apa pun ke jaringan luar" dan menambah kompleksitas keamanan signifikan untuk MVP.
+
+---
+
+## 5. Fitur AI Agent (v2) lewat MCP, bukan model AI bawaan
+
+**Keputusan:** Rencana integrasi AI di v2 tidak menyediakan model AI sendiri di dalam Flow12, melainkan membuat Flow12 bisa diakses sebagai **MCP (Model Context Protocol) server** yang bisa dihubungkan ke AI assistant pilihan user (Claude, dsb).
+
+**Alasan:** Menyediakan model AI sendiri menambah kompleksitas besar (biaya, hosting/inferensi, maintenance) yang bertentangan dengan filosofi "ringan, lokal, tanpa server". Dengan MCP, Flow12 cukup mengekspos workflow/node sebagai *tools* yang bisa dipanggil AI assistant eksternal milik user.
+
+Detail lebih lanjut akan ditambahkan mendekati waktu pengerjaan v2 — lihat [roadmap.md](roadmap.md).

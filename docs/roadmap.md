@@ -1,0 +1,44 @@
+# Roadmap Flow12
+
+Status pengembangan dan rencana ke depan. Dokumen ini akan terus diperbarui seiring progres.
+
+## v1 — MVP yang Beneran Bisa Dipakai
+
+Target: automasi harian yang nyata (bukan sekadar demo), 100% lokal.
+
+- [ ] Daemon (`flow12d`) berjalan sebagai proses background independen
+- [ ] Kanvas drag-and-drop (Tauri + React Flow)
+- [ ] Trigger: Manual, Schedule (cron), File Watch
+- [ ] Node dasar: HTTP Request, Run Shell Command, Read/Write File, Transform (JS), Condition
+- [ ] Execution log viewer di UI
+- [ ] Workflow tersimpan sebagai file JSON lokal
+- [ ] Installer untuk Windows, macOS, Linux (lewat GitHub Actions)
+
+## v1.x — Penyempurnaan
+
+- [ ] Transform/Expression node: tambah dukungan Python (via subprocess, opsional)
+- [ ] Auto-start daemon saat OS boot (opsional, user-configurable)
+- [ ] Node tambahan sesuai kebutuhan komunitas (lihat issue dengan label `node-request`)
+- [ ] Import/export workflow sebagai file tunggal untuk sharing antar pengguna
+
+## v2 — Integrasi AI Agent (via MCP)
+
+Rencana: Flow12 bisa diekspos sebagai **MCP (Model Context Protocol) server**, sehingga AI assistant (seperti Claude) yang dipakai user bisa:
+
+- Melihat daftar workflow yang ada
+- Menjalankan workflow tertentu atas permintaan user lewat chat
+- (Opsional, jangka panjang) Membantu menyusun workflow baru berdasarkan deskripsi bahasa natural
+
+Catatan penting: Flow12 **tidak** menyediakan model AI sendiri. Pendekatannya adalah membuat Flow12 bisa "dipanggil" oleh AI assistant pilihan user sendiri. Lihat alasan di [decisions.md](decisions.md#5-fitur-ai-agent-v2-lewat-mcp-bukan-model-ai-bawaan).
+
+## v3 dan Seterusnya (Belum Final)
+
+Ide-ide yang masih dipertimbangkan, belum jadi komitmen:
+
+- Webhook trigger (dengan opsi tunnel lokal eksplisit, tetap mempertahankan prinsip "no server wajib")
+- Node marketplace/plugin eksternal buatan komunitas
+- Sinkronisasi workflow antar perangkat (opsional, tetap local-first — bukan cloud wajib)
+
+---
+
+Punya ide fitur? Buka [issue dengan template feature request](../.github/ISSUE_TEMPLATE/feature_request.md).
