@@ -1,0 +1,30 @@
+# Rust
+target/
+Cargo.lock
+**/*.rs.bk
+
+# Node / pnpm
+node_modules/
+dist/
+dist-ssr/
+.pnpm-store/
+
+# Tauri build output
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Data pengguna lokal Flow12 (jangan ikut ter-commit kalau testing lokal di dalam repo)
+.flow12/
+*.log
+*.tmp
+~*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
