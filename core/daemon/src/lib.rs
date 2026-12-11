@@ -6,5 +6,6 @@
 
 pub mod executor;
 pub mod model;
+pub mod nodes;
 pub mod run_log;
 pub mod storage;

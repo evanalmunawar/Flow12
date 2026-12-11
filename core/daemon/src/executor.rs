@@ -5,6 +5,7 @@
 //! Output tiap node diteruskan ke node sesudahnya.
 
 use crate::model::{Node, NodeId, NodeKind, ValidationError, Workflow};
+use crate::nodes;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -23,21 +24,36 @@ pub trait NodeRunner {
     fn run(&self, node: &Node, prev_output: &str) -> Result<Outcome, String>;
 }
 
-/// Runner bawaan. Saat ini baru trigger Manual.
+/// Runner bawaan.
 pub struct DefaultRunner;
 
 impl NodeRunner for DefaultRunner {
     fn run(&self, node: &Node, prev_output: &str) -> Result<Outcome, String> {
-        match node.kind {
-            NodeKind::TriggerManual => Ok(Outcome {
-                output: prev_output.to_string(),
-                next: node.next.clone(),
-            }),
-            _ => Err(format!(
-                "jenis node '{}' belum didukung",
-                node.kind.type_name()
-            )),
-        }
+        let output = match &node.kind {
+            NodeKind::TriggerManual => prev_output.to_string(),
+            NodeKind::RunShellCommand {
+                command,
+                args,
+                working_dir,
+            } => nodes::run_command(command, args, working_dir.as_deref(), prev_output)?,
+            NodeKind::ReadFile { path } => nodes::read_file(path, prev_output)?,
+            NodeKind::WriteFile { path, content } => {
+                nodes::write_file(path, content, prev_output)?
+            }
+            NodeKind::ListFiles { path, pattern } => {
+                nodes::list_files(path, pattern.as_deref(), prev_output)?
+            }
+            other => {
+                return Err(format!(
+                    "jenis node '{}' belum didukung",
+                    other.type_name()
+                ))
+            }
+        };
+        Ok(Outcome {
+            output,
+            next: node.next.clone(),
+        })
     }
 }
 
