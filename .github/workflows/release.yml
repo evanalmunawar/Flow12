@@ -1,0 +1,94 @@
+name: Release
+
+# Workflow ini HANYA berjalan ketika tag versi baru dibuat (misal: v1.0.0).
+# Prinsip penting: rilis baru dibuat sebagai DRAFT dulu, dan hanya
+# dipublikasikan (jadi "latest") setelah SEMUA platform berhasil di-build.
+# Ini memastikan kalau ada satu platform gagal build, rilis sebelumnya
+# tetap menjadi versi "latest" yang aman diunduh — tidak ada rilis
+# setengah jadi yang ter-publish ke pengguna.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  create-draft-release:
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.create_release.outputs.id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Buat draft release
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: "Flow12 ${{ github.ref_name }}"
+          generate_release_notes: true
+
+  build-and-upload:
+    needs: create-draft-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+          - os: windows-latest
+            target: windows
+          - os: macos-latest
+            target: macos
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-action@stable
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Install Linux system dependencies (Tauri)
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install UI dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & upload installer ke draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          releaseId: ${{ needs.create-draft-release.outputs.release_id }}
+          projectPath: apps/desktop
+
+  publish-release:
+    # Job ini HANYA jalan kalau semua build di atas sukses.
+    # Kalau ada satu platform gagal, job ini tidak jalan,
+    # draft release TIDAK dipublikasikan, dan "latest release"
+    # yang user lihat tetap versi sebelumnya yang sudah terbukti aman.
+    needs: build-and-upload
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publikasikan release (hapus status draft)
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          tag_name: ${{ github.ref_name }}
