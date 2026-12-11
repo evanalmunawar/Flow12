@@ -5,7 +5,7 @@
 //! Output tiap node diteruskan ke node sesudahnya.
 
 use crate::model::{Node, NodeId, NodeKind, ValidationError, Workflow};
-use crate::nodes;
+use crate::{http, nodes, script};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -29,8 +29,15 @@ pub struct DefaultRunner;
 
 impl NodeRunner for DefaultRunner {
     fn run(&self, node: &Node, prev_output: &str) -> Result<Outcome, String> {
+        let mut next = node.next.clone();
         let output = match &node.kind {
             NodeKind::TriggerManual => prev_output.to_string(),
+            NodeKind::HttpRequest {
+                url,
+                method,
+                headers,
+                body,
+            } => http::request(url, *method, headers, body.as_deref(), prev_output)?,
             NodeKind::RunShellCommand {
                 command,
                 args,
@@ -43,17 +50,28 @@ impl NodeRunner for DefaultRunner {
             NodeKind::ListFiles { path, pattern } => {
                 nodes::list_files(path, pattern.as_deref(), prev_output)?
             }
-            other => {
+            // Condition hanya memilih cabang; datanya diteruskan utuh.
+            NodeKind::Condition {
+                expression,
+                on_true,
+                on_false,
+            } => {
+                next = if script::condition(expression, prev_output)? {
+                    on_true.clone()
+                } else {
+                    on_false.clone()
+                };
+                prev_output.to_string()
+            }
+            NodeKind::Transform { expression } => script::transform(expression, prev_output)?,
+            NodeKind::TriggerSchedule { .. } | NodeKind::TriggerFileWatch { .. } => {
                 return Err(format!(
                     "jenis node '{}' belum didukung",
-                    other.type_name()
+                    node.kind.type_name()
                 ))
             }
         };
-        Ok(Outcome {
-            output,
-            next: node.next.clone(),
-        })
+        Ok(Outcome { output, next })
     }
 }
 

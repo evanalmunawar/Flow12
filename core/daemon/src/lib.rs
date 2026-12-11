@@ -5,7 +5,9 @@
 //! dengan UI (`apps/desktop`) lewat IPC lokal.
 
 pub mod executor;
+pub mod http;
 pub mod model;
 pub mod nodes;
 pub mod run_log;
+pub mod script;
 pub mod storage;
