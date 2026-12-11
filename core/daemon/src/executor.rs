@@ -1,0 +1,192 @@
+//! Execution engine: menjalankan satu [`Workflow`] node demi node.
+//!
+//! Alur dimulai dari `entry_node`, mengikuti `next` (atau cabang yang dipilih
+//! runner), dan berhenti saat tidak ada node berikutnya atau ada node gagal.
+//! Output tiap node diteruskan ke node sesudahnya.
+
+use crate::model::{Node, NodeId, NodeKind, ValidationError, Workflow};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Hasil satu node yang berhasil.
+pub struct Outcome {
+    /// Diteruskan sebagai input node berikutnya.
+    pub output: String,
+    /// Node berikutnya; `None` berarti alur selesai.
+    pub next: Option<NodeId>,
+}
+
+/// Implementasi per jenis node. Dipisah dari engine supaya engine bisa
+/// dites tanpa menyentuh filesystem, shell, atau jaringan.
+pub trait NodeRunner {
+    fn run(&self, node: &Node, prev_output: &str) -> Result<Outcome, String>;
+}
+
+/// Runner bawaan. Saat ini baru trigger Manual.
+pub struct DefaultRunner;
+
+impl NodeRunner for DefaultRunner {
+    fn run(&self, node: &Node, prev_output: &str) -> Result<Outcome, String> {
+        match node.kind {
+            NodeKind::TriggerManual => Ok(Outcome {
+                output: prev_output.to_string(),
+                next: node.next.clone(),
+            }),
+            _ => Err(format!(
+                "jenis node '{}' belum didukung",
+                node.kind.type_name()
+            )),
+        }
+    }
+}
+
+/// Mengganti `{{prev.output}}` dengan output node sebelumnya.
+pub fn render(template: &str, prev_output: &str) -> String {
+    template.replace("{{prev.output}}", prev_output)
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Success,
+    Failed,
+}
+
+/// Catatan eksekusi satu node.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Step {
+    pub node_id: NodeId,
+    pub label: String,
+    pub status: Status,
+    /// Output node, atau pesan error kalau gagal.
+    pub output: String,
+    pub finished_at: DateTime<Utc>,
+}
+
+/// Catatan satu kali eksekusi workflow.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Execution {
+    pub id: Uuid,
+    pub workflow_id: Uuid,
+    pub status: Status,
+    pub started_at: DateTime<Utc>,
+    pub steps: Vec<Step>,
+}
+
+/// Menjalankan workflow. Error hanya untuk workflow yang tidak valid;
+/// node yang gagal tercatat di [`Execution`] dengan status `Failed`.
+pub fn execute(
+    workflow: &Workflow,
+    runner: &dyn NodeRunner,
+) -> Result<Execution, ValidationError> {
+    workflow.validate()?;
+
+    let mut execution = Execution {
+        id: Uuid::new_v4(),
+        workflow_id: workflow.id,
+        status: Status::Success,
+        started_at: Utc::now(),
+        steps: Vec::new(),
+    };
+
+    let mut current = Some(workflow.entry_node.clone());
+    let mut prev_output = String::new();
+
+    // Aman dari loop tanpa henti: `validate` sudah menolak alur berputar.
+    while let Some(id) = current {
+        let node = &workflow.nodes[&id];
+        let (status, output) = match runner.run(node, &prev_output) {
+            Ok(outcome) => {
+                current = outcome.next;
+                prev_output = outcome.output.clone();
+                (Status::Success, outcome.output)
+            }
+            Err(message) => {
+                current = None;
+                execution.status = Status::Failed;
+                (Status::Failed, message)
+            }
+        };
+
+        execution.steps.push(Step {
+            node_id: id,
+            label: node.label.clone(),
+            status,
+            output,
+            finished_at: Utc::now(),
+        });
+    }
+
+    Ok(execution)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::NodePosition;
+
+    /// Menempelkan label node ke output sebelumnya; label "gagal" error.
+    struct FakeRunner;
+
+    impl NodeRunner for FakeRunner {
+        fn run(&self, node: &Node, prev: &str) -> Result<Outcome, String> {
+            if node.label == "gagal" {
+                return Err("rusak".into());
+            }
+            Ok(Outcome {
+                output: format!("{prev}>{}", node.label),
+                next: node.next.clone(),
+            })
+        }
+    }
+
+    fn rantai(labels: &[&str]) -> Workflow {
+        let mut wf = Workflow::new_empty("Tes");
+        wf.nodes.clear();
+        for (i, label) in labels.iter().enumerate() {
+            wf.nodes.insert(
+                i.to_string(),
+                Node {
+                    id: i.to_string(),
+                    label: label.to_string(),
+                    kind: NodeKind::TriggerManual,
+                    next: (i + 1 < labels.len()).then(|| (i + 1).to_string()),
+                    position: NodePosition { x: 0.0, y: 0.0 },
+                },
+            );
+        }
+        wf.entry_node = "0".into();
+        wf
+    }
+
+    #[test]
+    fn output_diteruskan_berurutan() {
+        let run = execute(&rantai(&["a", "b", "c"]), &FakeRunner).unwrap();
+        assert_eq!(run.status, Status::Success);
+        assert_eq!(run.steps[2].output, ">a>b>c");
+    }
+
+    #[test]
+    fn berhenti_di_node_yang_gagal() {
+        let run = execute(&rantai(&["a", "gagal", "c"]), &FakeRunner).unwrap();
+        assert_eq!(run.status, Status::Failed);
+        assert_eq!(run.steps.len(), 2);
+        assert_eq!(run.steps[1].output, "rusak");
+    }
+
+    #[test]
+    fn alur_berputar_ditolak() {
+        let mut wf = rantai(&["a", "b"]);
+        wf.nodes.get_mut("1").unwrap().next = Some("0".into());
+        assert!(matches!(
+            execute(&wf, &FakeRunner),
+            Err(ValidationError::Cycle(_))
+        ));
+    }
+
+    #[test]
+    fn render_mengganti_placeholder() {
+        assert_eq!(render("halo {{prev.output}}!", "dunia"), "halo dunia!");
+    }
+}

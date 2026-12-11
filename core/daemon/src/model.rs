@@ -96,7 +96,42 @@ impl Workflow {
             }
         }
 
-        Ok(())
+        self.check_cycles()
+    }
+
+    /// Menolak alur yang berputar: node dibuang satu per satu mulai dari
+    /// yang tidak punya panah masuk; sisanya pasti bagian dari putaran.
+    fn check_cycles(&self) -> Result<(), ValidationError> {
+        let mut incoming: HashMap<&NodeId, usize> = self.nodes.keys().map(|id| (id, 0)).collect();
+        for node in self.nodes.values() {
+            for target in node.referenced_next_ids() {
+                if let Some(count) = incoming.get_mut(&target) {
+                    *count += 1;
+                }
+            }
+        }
+
+        let mut ready: Vec<&NodeId> = incoming
+            .iter()
+            .filter(|(_, count)| **count == 0)
+            .map(|(id, _)| *id)
+            .collect();
+        while let Some(id) = ready.pop() {
+            incoming.remove(id);
+            for target in self.nodes[id].referenced_next_ids() {
+                if let Some(count) = incoming.get_mut(&target) {
+                    *count -= 1;
+                    if *count == 0 {
+                        ready.extend(self.nodes.get_key_value(&target).map(|(k, _)| k));
+                    }
+                }
+            }
+        }
+
+        match incoming.keys().min() {
+            Some(id) => Err(ValidationError::Cycle((*id).clone())),
+            None => Ok(()),
+        }
     }
 }
 
@@ -108,6 +143,9 @@ pub enum ValidationError {
 
     #[error("node '{from}' mereferensikan node '{to}' yang tidak ada")]
     DanglingReference { from: NodeId, to: NodeId },
+
+    #[error("alur berputar tanpa henti, melibatkan node '{0}'")]
+    Cycle(NodeId),
 }
 
 /// Posisi visual node di kanvas UI. Tidak memengaruhi eksekusi,
@@ -227,6 +265,24 @@ pub enum NodeKind {
         /// Ekspresi/skrip JS kecil untuk mengolah data dari node sebelumnya.
         expression: String,
     },
+}
+
+impl NodeKind {
+    /// Nama jenis node, sama dengan nilai field `type` di file JSON.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            NodeKind::TriggerManual => "TriggerManual",
+            NodeKind::TriggerSchedule { .. } => "TriggerSchedule",
+            NodeKind::TriggerFileWatch { .. } => "TriggerFileWatch",
+            NodeKind::HttpRequest { .. } => "HttpRequest",
+            NodeKind::RunShellCommand { .. } => "RunShellCommand",
+            NodeKind::ReadFile { .. } => "ReadFile",
+            NodeKind::WriteFile { .. } => "WriteFile",
+            NodeKind::ListFiles { .. } => "ListFiles",
+            NodeKind::Condition { .. } => "Condition",
+            NodeKind::Transform { .. } => "Transform",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
