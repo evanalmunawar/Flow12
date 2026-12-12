@@ -16,6 +16,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/), dan proyek ini
 - IPC lokal antara UI dan daemon (Unix socket / named pipe); satu daemon per folder data
 - Aplikasi desktop (Tauri + React): kanvas, panel properti, riwayat eksekusi, kontrol daemon
 - CI mengunggah installer sebagai artifact
+- Halaman awal dengan panduan dan empat contoh workflow siap klik
+- Ekspor dan impor workflow sebagai file `.json` (hasil impor selalu nonaktif)
+- Pratinjau jadwal cron dan contoh jadwal siap pilih
+- Peringatan saat pindah workflow dengan perubahan belum tersimpan
+- Panduan memulai (`docs/getting-started.md`)
 
 ---
 

@@ -25,3 +25,16 @@ export const api = new Proxy(
         (await load())(name, args),
   },
 );
+
+/** Dialog pilih file. Hanya ada di dalam aplikasi Tauri. */
+export const canUseFiles = Boolean(inTauri);
+
+export async function pickSavePath(defaultPath) {
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  return save({ defaultPath, filters: [{ name: "Workflow Flow12", extensions: ["json"] }] });
+}
+
+export async function pickOpenPath() {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  return open({ multiple: false, filters: [{ name: "Workflow Flow12", extensions: ["json"] }] });
+}

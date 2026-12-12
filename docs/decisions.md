@@ -80,3 +80,13 @@ Detail lebih lanjut akan ditambahkan mendekati waktu pengerjaan v2 — lihat [ro
 **Alasan:** satu file program berarti tidak ada sidecar yang bisa ketinggalan versi, dan installer tetap sederhana. Socket yang sekaligus berfungsi sebagai kunci mencegah dua daemon menjalankan workflow yang sama dua kali.
 
 **Konsekuensi:** daemon tetap hidup setelah jendela ditutup (itu tujuannya), jadi ada tombol Hentikan di UI. Sebelum memperbarui aplikasi, hentikan daemon dulu, terutama di Windows yang mengunci file program yang sedang berjalan.
+
+---
+
+## 8. Workflow hasil impor selalu nonaktif
+
+**Keputusan:** impor selalu membuat workflow baru dengan ID baru dan `enabled = false`.
+
+**Alasan:** workflow bisa menjalankan program dan menulis file. File dari orang lain yang langsung aktif dengan jadwal sama saja dengan menjalankan skrip asing tanpa sempat memeriksanya. ID baru mencegah impor menimpa workflow yang ada.
+
+**Konsekuensi:** user harus mengaktifkan sendiri setelah memeriksa. UI menampilkan pengingat setiap kali impor berhasil.

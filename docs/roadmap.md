@@ -20,7 +20,7 @@ Target: automasi harian yang nyata (bukan sekadar demo), 100% lokal.
 - [ ] Transform/Expression node: tambah dukungan Python (via subprocess, opsional)
 - [ ] Auto-start daemon saat OS boot (opsional, user-configurable)
 - [ ] Node tambahan sesuai kebutuhan komunitas (lihat issue dengan label `node-request`)
-- [ ] Import/export workflow sebagai file tunggal untuk sharing antar pengguna
+- [x] Import/export workflow sebagai file tunggal untuk sharing antar pengguna (file `.json`)
 
 ## v2 — Integrasi AI Agent (via MCP)
 

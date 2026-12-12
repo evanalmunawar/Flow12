@@ -103,3 +103,10 @@ fn file_dihapus_memicu_dan_tulisan_workflow_sendiri_tidak() {
         assert!(s.tick(&wfs, jam(0, detik)).is_empty());
     }
 }
+
+#[test]
+fn pratinjau_jadwal_berikutnya() {
+    let waktu = flow12d::scheduler::next_runs("*/15 * * * *", jam(1, 0), 3).unwrap();
+    assert_eq!(waktu, vec![jam(15, 0), jam(30, 0), jam(45, 0)]);
+    assert!(flow12d::scheduler::next_runs("09 1-5", jam(1, 0), 3).is_err());
+}

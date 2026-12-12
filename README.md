@@ -39,6 +39,8 @@ Masih tahap awal (versi 0.1). Daemon sudah lengkap (semua node, jadwal cron, pan
 
 **Mencoba installer dari CI:** buka tab *Actions* di GitHub, pilih run terbaru, lalu unduh dari bagian *Artifacts* (`.deb` untuk Linux, `.exe` untuk Windows, `.dmg` untuk macOS). Installer belum ditandatangani, jadi Windows (SmartScreen) dan macOS (Gatekeeper) akan memberi peringatan.
 
+Baru mulai? Baca [panduan memulai](docs/getting-started.md).
+
 ## Mencoba Daemon
 
 ```bash

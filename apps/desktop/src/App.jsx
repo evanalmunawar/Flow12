@@ -8,17 +8,18 @@ import {
   useNodesState,
   useReactFlow,
 } from "@xyflow/react";
-import { api } from "./api";
+import { api, canUseFiles, pickOpenPath, pickSavePath } from "./api";
 import { newNode, toFlow, toWorkflow, wouldCycle } from "./convert";
 import { KINDS, PALETTE } from "./kinds";
 import StepNode from "./StepNode";
 import Inspector from "./Inspector";
+import { TEMPLATES } from "./templates";
 
 const nodeTypes = { step: StepNode };
 const WAKTU = new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "medium" });
 const errText = (e) => (typeof e === "string" ? e : e?.message || String(e));
 
-function Editor({ workflow, onSaved, onDeleted }) {
+function Editor({ workflow, onSaved, onDeleted, onDirty }) {
   const flow = useReactFlow();
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
@@ -45,6 +46,8 @@ function Editor({ workflow, onSaved, onDeleted }) {
     api.history({ id: workflow.id }).then(setRuns).catch(() => setRuns([]));
     setTimeout(() => flow.fitView({ padding: 0.3, maxZoom: 1 }), 50);
   }, [workflow.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => onDirty(dirty), [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selected = nodes.find((n) => n.selected);
   const touch = () => setDirty(true);
@@ -136,6 +139,22 @@ function Editor({ workflow, onSaved, onDeleted }) {
     }
   };
 
+  const exportIt = async () => {
+    if (!canUseFiles) {
+      setMessage({ kind: "error", text: "Ekspor hanya tersedia di aplikasi desktop." });
+      return;
+    }
+    try {
+      if (dirty && !(await save())) return;
+      const path = await pickSavePath(`${(name.trim() || "workflow").replace(/[\\/:*?"<>|]/g, "_")}.json`);
+      if (!path) return;
+      await api.export_workflow({ id: workflow.id, path });
+      setMessage({ kind: "ok", text: "Workflow diekspor." });
+    } catch (e) {
+      setMessage({ kind: "error", text: errText(e) });
+    }
+  };
+
   const labels = useMemo(
     () => Object.fromEntries(nodes.map((n) => [n.id, n.data.label])),
     [nodes],
@@ -166,7 +185,10 @@ function Editor({ workflow, onSaved, onDeleted }) {
         </label>
         <span className="spacer" />
         {message && <span className={`msg msg-${message.kind}`}>{message.text}</span>}
-        <button className="btn" onClick={save} disabled={!dirty}>
+        <button className="btn" onClick={exportIt} title="Simpan salinan workflow ini sebagai file .json">
+          Ekspor
+        </button>
+        <button className={`btn ${dirty ? "btn-attn" : ""}`} onClick={save} disabled={!dirty}>
           {dirty ? "Simpan" : "Tersimpan"}
         </button>
         <button className="btn btn-primary" onClick={run} disabled={busy}>
@@ -283,19 +305,71 @@ function History({ runs, labels }) {
   );
 }
 
+function Welcome({ onTemplate, onNew, onImport }) {
+  return (
+    <div className="welcome">
+      <h1>Otomatisasi yang jalan di komputermu sendiri</h1>
+      <p>Susun langkah-langkah di kanvas, sambungkan, lalu jalankan. Semua data tetap di perangkat ini.</p>
+
+      <ol className="guide">
+        <li>
+          <strong>Buat workflow</strong>
+          Mulai dari kosong atau dari contoh di bawah.
+        </li>
+        <li>
+          <strong>Tambah node</strong>
+          Klik jenis node di sisi kiri kanvas.
+        </li>
+        <li>
+          <strong>Sambungkan</strong>
+          Tarik dari titik kanan sebuah node ke titik kiri node lain.
+        </li>
+        <li>
+          <strong>Simpan &amp; jalankan</strong>
+          Hasil tiap node muncul di tab Riwayat.
+        </li>
+      </ol>
+
+      <h2>Mulai dari contoh</h2>
+      <div className="templates">
+        {TEMPLATES.map((t) => (
+          <button key={t.title} className="tpl" onClick={() => onTemplate(t)}>
+            <span className="badge">{t.badge}</span>
+            <strong>{t.title}</strong>
+            <span>{t.desc}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="welcome-actions">
+        <button className="btn btn-primary" onClick={onNew}>
+          Workflow kosong
+        </button>
+        <button className="btn" onClick={onImport}>
+          Impor dari file
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [list, setList] = useState([]);
   const [currentId, setCurrentId] = useState(null);
   const [daemon, setDaemon] = useState(null);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
-  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [dirty, setDirty] = useState(false);
+  const [pendingId, setPendingId] = useState(undefined);
+
+  const fail = (e) => setNotice({ kind: "error", text: errText(e) });
 
   const refresh = useCallback(async () => {
     try {
       setList(await api.list_workflows());
     } catch (e) {
-      setError(errText(e));
+      setNotice({ kind: "error", text: errText(e) });
     }
   }, []);
 
@@ -323,6 +397,20 @@ export default function App() {
 
   const current = list.find((w) => w.id === currentId);
 
+  /** Pindah workflow; kalau ada perubahan belum disimpan, minta klik sekali lagi. */
+  const go = (id) => {
+    if (id === currentId) return;
+    if (dirty && pendingId !== id) {
+      setPendingId(id);
+      setNotice({ kind: "info", text: "Ada perubahan yang belum disimpan. Klik sekali lagi untuk membuangnya." });
+      return;
+    }
+    setPendingId(undefined);
+    setNotice(null);
+    setDirty(false);
+    setCurrentId(id);
+  };
+
   const create = async (e) => {
     e.preventDefault();
     try {
@@ -330,9 +418,52 @@ export default function App() {
       setNewName("");
       setAdding(false);
       await refresh();
-      setCurrentId(wf.id);
+      go(wf.id);
     } catch (err) {
-      setError(errText(err));
+      fail(err);
+    }
+  };
+
+  const fromTemplate = async (t) => {
+    try {
+      const blank = await api.new_workflow({ name: t.title });
+      await api.save_workflow({
+        workflow: {
+          ...blank,
+          enabled: t.enabled,
+          entry_node: t.entry,
+          nodes: Object.fromEntries(t.nodes.map((node) => [node.id, node])),
+        },
+      });
+      await refresh();
+      setDirty(false);
+      setCurrentId(blank.id);
+      if (!t.enabled) {
+        setNotice({ kind: "info", text: "Contoh ini nonaktif. Periksa isinya, lalu aktifkan kalau sudah sesuai." });
+      }
+    } catch (err) {
+      fail(err);
+    }
+  };
+
+  const importFile = async () => {
+    if (!canUseFiles) {
+      setNotice({ kind: "error", text: "Impor hanya tersedia di aplikasi desktop." });
+      return;
+    }
+    try {
+      const path = await pickOpenPath();
+      if (!path) return;
+      const wf = await api.import_workflow({ path });
+      await refresh();
+      setDirty(false);
+      setCurrentId(wf.id);
+      setNotice({
+        kind: "info",
+        text: "Workflow diimpor dalam keadaan nonaktif. Periksa perintah dan jadwalnya sebelum mengaktifkan.",
+      });
+    } catch (err) {
+      fail(err);
     }
   };
 
@@ -341,7 +472,7 @@ export default function App() {
       await (daemon ? api.stop_daemon() : api.start_daemon());
       setTimeout(async () => setDaemon(await api.daemon_running()), 600);
     } catch (e) {
-      setError(errText(e));
+      fail(e);
     }
   };
 
@@ -355,9 +486,14 @@ export default function App() {
 
         <div className="side-head">
           <h2>Workflow</h2>
-          <button className="btn btn-small" onClick={() => setAdding(true)}>
-            + Baru
-          </button>
+          <div className="side-actions">
+            <button className="btn btn-small" onClick={importFile} title="Impor workflow dari file .json">
+              Impor
+            </button>
+            <button className="btn btn-small" onClick={() => setAdding(true)}>
+              + Baru
+            </button>
+          </div>
         </div>
         {adding && (
           <form className="new-form" onSubmit={create}>
@@ -368,14 +504,21 @@ export default function App() {
         <ul className="wf-list">
           {list.map((w) => (
             <li key={w.id}>
-              <button className={w.id === currentId ? "is-current" : ""} onClick={() => setCurrentId(w.id)}>
+              <button className={w.id === currentId ? "is-current" : ""} onClick={() => go(w.id)}>
                 <span className="wf-name">{w.name}</span>
-                <span className="wf-meta">{w.enabled ? KINDS[w.nodes[w.entry_node]?.kind.type]?.title : "nonaktif"}</span>
+                <span className="wf-meta">
+                  {w.enabled ? KINDS[w.nodes[w.entry_node]?.kind.type]?.title : "nonaktif"}
+                  {w.id === currentId && dirty && <span className="unsaved"> · belum disimpan</span>}
+                </span>
               </button>
             </li>
           ))}
           {!list.length && <li className="empty">Belum ada workflow.</li>}
         </ul>
+
+        <button className="btn btn-ghost help-link" onClick={() => go(null)}>
+          Contoh &amp; cara pakai
+        </button>
 
         <div className="daemon">
           <span className={`dot ${daemon ? "dot-success" : "dot-failed"}`} />
@@ -389,10 +532,10 @@ export default function App() {
         </div>
       </nav>
 
-      {error && (
-        <div className="toast" role="alert">
-          {error}
-          <button onClick={() => setError(null)}>Tutup</button>
+      {notice && (
+        <div className={`toast ${notice.kind === "info" ? "toast-info" : ""}`} role="alert">
+          {notice.text}
+          <button onClick={() => setNotice(null)}>Tutup</button>
         </div>
       )}
 
@@ -400,25 +543,18 @@ export default function App() {
         <ReactFlowProvider>
           <Editor
             workflow={current}
+            onDirty={setDirty}
             onSaved={(saved) => setList((all) => all.map((w) => (w.id === saved.id ? saved : w)))}
             onDeleted={async (id) => {
               await api.delete_workflow({ id });
+              setDirty(false);
               setCurrentId(null);
               refresh();
             }}
           />
         </ReactFlowProvider>
       ) : (
-        <div className="welcome">
-          <h1>Otomatisasi yang jalan di komputermu sendiri</h1>
-          <p>
-            Pilih workflow di kiri, atau buat yang baru. Susun node di kanvas, sambungkan, lalu tekan Jalankan. Semua data
-            tetap di perangkat ini.
-          </p>
-          <button className="btn btn-primary" onClick={() => setAdding(true)}>
-            Buat workflow pertama
-          </button>
-        </div>
+        <Welcome onTemplate={fromTemplate} onNew={() => setAdding(true)} onImport={importFile} />
       )}
     </div>
   );

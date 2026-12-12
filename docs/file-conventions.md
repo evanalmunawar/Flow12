@@ -14,6 +14,10 @@ Semua data Flow12 disimpan di satu folder root per-user:
 
 Folder ini diawali titik (atau berada di lokasi data aplikasi standar OS) secara sengaja — ini menandakan **"folder internal aplikasi, jangan diutak-atik manual kecuali tahu apa yang dilakukan."**
 
+## File Ekspor
+
+Workflow yang diekspor dari UI adalah salinan persis file di `workflows/` (satu file `.json`). Saat diimpor, workflow mendapat ID baru, timestamp baru, dan status **nonaktif**. File yang rusak, terlalu besar (lebih dari 5 MB), atau berisi alur berputar ditolak.
+
 ## Struktur di Dalamnya
 
 > Saat ini yang sudah dibuat hanya `workflows/`, `logs/flow12d.log` (satu baris JSON per eksekusi), dan `flow12d.sock` (socket IPC, hanya di Linux/macOS). `config.toml`, `tmp/`, rotasi, dan pembersihan otomatis masih rencana.

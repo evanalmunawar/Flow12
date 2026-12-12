@@ -11,7 +11,7 @@ use flow12d::executor::Execution;
 use flow12d::ipc::{send, Request, Response};
 use flow12d::model::Workflow;
 use flow12d::storage::{data_dir, WorkflowStore};
-use flow12d::{daemon, run_log};
+use flow12d::{daemon, run_log, scheduler, transfer};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -89,6 +89,25 @@ fn delete_workflow(id: Uuid) -> CmdResult<()> {
     store()?.delete(id).map_err(|e| e.to_string())
 }
 
+/// Menyalin workflow ke file JSON yang dipilih user.
+#[tauri::command]
+fn export_workflow(id: Uuid, path: PathBuf) -> CmdResult<()> {
+    transfer::export(&store()?, id, &path)
+}
+
+/// Hasil impor selalu nonaktif; lihat `transfer::import`.
+#[tauri::command]
+fn import_workflow(path: PathBuf) -> CmdResult<Workflow> {
+    transfer::import(&store()?, &path)
+}
+
+/// Pratinjau tiga waktu jalan berikutnya, atau pesan error kalau cron tidak valid.
+#[tauri::command]
+fn check_cron(expr: String) -> CmdResult<Vec<String>> {
+    let runs = scheduler::next_runs(&expr, chrono::Local::now(), 3)?;
+    Ok(runs.iter().map(|t| t.to_rfc3339()).collect())
+}
+
 #[tauri::command]
 fn history(id: Uuid) -> CmdResult<Vec<Execution>> {
     run_log::recent(&root()?, id, 20).map_err(|e| e.to_string())
@@ -138,6 +157,7 @@ fn main() {
     }
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|_| {
             let _ = spawn_daemon();
             Ok(())
@@ -147,6 +167,9 @@ fn main() {
             new_workflow,
             save_workflow,
             delete_workflow,
+            export_workflow,
+            import_workflow,
+            check_cron,
             history,
             daemon_running,
             start_daemon,

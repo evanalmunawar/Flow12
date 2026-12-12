@@ -91,6 +91,13 @@ impl Scheduler {
     }
 }
 
+/// Beberapa waktu jalan berikutnya dari sebuah ekspresi cron, atau pesan
+/// kesalahan kalau ekspresinya tidak valid. Dipakai UI untuk pratinjau.
+pub fn next_runs(expr: &str, from: DateTime<Local>, count: usize) -> Result<Vec<DateTime<Local>>, String> {
+    let cron = Cron::from_str(expr).map_err(|e| e.to_string())?;
+    Ok(cron.iter_after(from).take(count).collect())
+}
+
 /// Jadwal yang terlewat saat daemon mati tidak disusulkan.
 fn check_schedule(state: &mut State, expr: &str, now: DateTime<Local>) -> Option<String> {
     let cron = match Cron::from_str(expr) {

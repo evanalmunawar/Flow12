@@ -1,0 +1,45 @@
+# Memulai dengan Flow12
+
+Panduan singkat memakai aplikasi desktop Flow12. Aplikasi juga menampilkan versi ringkas panduan ini di halaman awal (tombol **Contoh & cara pakai**).
+
+## Percobaan pertama (2 menit)
+
+1. Buka Flow12. Di halaman awal, klik contoh **Halo Flow12**.
+2. Klik **Jalankan**.
+3. Buka tab **Riwayat** di kanan. Node yang berhasil berbingkai hijau di kanvas.
+4. Cek folder home-mu: ada file `flow12-halo.txt`.
+
+## Cara kerja
+
+Workflow adalah rangkaian **node** yang dijalankan berurutan. Output satu node menjadi input node berikutnya, dan bisa dipakai di isian node lewat `{{prev.output}}`.
+
+| Ingin melakukan | Pakai node |
+|---|---|
+| Menjalankan program | Jalankan program |
+| Membaca, menulis, atau mendaftar file | Baca file, Tulis file, Daftar file |
+| Memanggil web atau API | Permintaan HTTP |
+| Memilih jalur berdasarkan isi data | Kondisi (cabang ya/tidak) |
+| Mengolah teks atau JSON | Olah data (JavaScript) |
+
+Node pertama selalu **pemicu**. Ubah jenisnya lewat panel Properti:
+
+- **Manual**: berjalan saat kamu menekan Jalankan.
+- **Jadwal**: berjalan otomatis sesuai cron. Pilih dari contoh jadwal, dan pratinjau waktu jalan berikutnya akan muncul.
+- **Pantau folder**: berjalan saat ada file baru, berubah, atau terhapus di sebuah folder.
+
+Jadwal dan pantau folder hanya berjalan kalau workflow **Aktif** dan **Daemon aktif** (kiri bawah). Daemon menyala otomatis saat aplikasi dibuka dan tetap hidup setelah jendela ditutup.
+
+## Menyimpan, ekspor, dan impor
+
+- Perubahan baru tersimpan setelah menekan **Simpan** (atau saat menekan Jalankan atau Ekspor). Pindah ke workflow lain saat ada perubahan belum tersimpan akan meminta klik sekali lagi.
+- **Ekspor** menyimpan salinan workflow sebagai file `.json`, untuk cadangan atau dibagikan.
+- **Impor** (di atas daftar workflow) membaca file `.json` sebagai workflow baru. Workflow tidak pernah menimpa yang sudah ada.
+- **Hasil impor selalu nonaktif.** Workflow dari orang lain bisa menjalankan program dan menulis file di komputermu. Periksa node-nya, terutama Jalankan program dan Tulis file, sebelum mengaktifkan.
+
+## Kalau ada yang tidak jalan
+
+- **Jadwal tidak pernah jalan**: cek pratinjau cron di panel Properti, pastikan workflow Aktif dan Daemon aktif.
+- **Node berbingkai merah**: buka tab Riwayat, pesan errornya tertulis di bawah nama node.
+- **Sambungan ditolak**: alur tidak boleh berputar kembali ke node sebelumnya.
+
+Detail tiap node ada di [node-reference.md](node-reference.md).

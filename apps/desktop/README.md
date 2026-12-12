@@ -8,6 +8,7 @@ Aplikasi UI Flow12 — dibangun dengan **Tauri + React**.
 - Menyimpan workflow ke file JSON, dan meminta daemon menjalankannya lewat IPC (Tauri command)
 - Menampilkan riwayat dan status eksekusi per node (belum real-time)
 - Menyalakan dan menghentikan daemon
+- Contoh workflow, pratinjau cron, serta impor dan ekspor file `.json`
 - Tray icon untuk kontrol cepat (belum ada)
 
 UI ini **tidak pernah mengeksekusi node action secara langsung** (tidak akses filesystem/shell command sendiri). Semua eksekusi diteruskan ke daemon. Lihat [docs/architecture.md](../../docs/architecture.md) untuk penjelasan lengkap.

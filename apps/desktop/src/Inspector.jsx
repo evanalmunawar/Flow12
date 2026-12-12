@@ -1,4 +1,60 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
 import { KINDS, TRIGGERS } from "./kinds";
+
+const PRESETS = [
+  ["Tiap hari jam 9", "0 9 * * *"],
+  ["Hari kerja jam 9", "0 9 * * 1-5"],
+  ["Tiap jam", "0 * * * *"],
+  ["Tiap 15 menit", "*/15 * * * *"],
+  ["Tiap Senin jam 8", "0 8 * * 1"],
+];
+const WAKTU = new Intl.DateTimeFormat("id-ID", { dateStyle: "full", timeStyle: "short" });
+
+/** Isian jadwal cron dengan contoh siap pilih dan pratinjau waktu jalan berikutnya. */
+function CronField({ value, onChange }) {
+  const [preview, setPreview] = useState({ runs: [] });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      api
+        .check_cron({ expr: value })
+        .then((runs) => setPreview({ runs }))
+        .catch((e) => setPreview({ error: typeof e === "string" ? e : e.message }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [value]);
+
+  const preset = PRESETS.find(([, expr]) => expr === value)?.[1] ?? "";
+  return (
+    <>
+      <Field label="Contoh jadwal">
+        <select value={preset} onChange={(e) => e.target.value && onChange(e.target.value)}>
+          <option value="">Atur sendiri…</option>
+          {PRESETS.map(([label, expr]) => (
+            <option key={expr} value={expr}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Jadwal cron" hint="Lima kolom: menit jam tanggal bulan hari. Waktu lokal.">
+        <input className="mono" value={value} onChange={(e) => onChange(e.target.value)} />
+      </Field>
+      {preview.error ? (
+        <p className="cron-result cron-bad">Jadwal tidak valid: {preview.error}</p>
+      ) : (
+        <div className="cron-result">
+          <span>Berikutnya berjalan:</span>
+          <ul>
+            {preview.runs.map((t) => (
+              <li key={t}>{WAKTU.format(new Date(t))}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
 
 function Field({ label, hint, children }) {
   return (
@@ -42,9 +98,7 @@ export default function Inspector({ node, onChange, onRetype, onRemove }) {
       )}
 
       {form.type === "TriggerSchedule" && (
-        <Field label="Jadwal cron" hint="Lima kolom: menit jam tanggal bulan hari. Contoh: 0 9 * * 1-5 (hari kerja jam 9). Memakai waktu lokal.">
-          {text("cron_expr", { className: "mono" })}
-        </Field>
+        <CronField value={form.cron_expr} onChange={(cron_expr) => set({ cron_expr })} />
       )}
       {form.type === "TriggerFileWatch" && (
         <>

@@ -44,6 +44,10 @@ export default async function call(name, args) {
     case "delete_workflow":
       db.delete(args.id);
       return null;
+    case "check_cron": {
+      if (args.expr.trim().split(/\s+/).length !== 5) throw "ekspresi cron tidak valid";
+      return [1, 2, 3].map((h) => new Date(Date.now() + h * 3600e3).toISOString());
+    }
     case "history":
       return runs.get(args.id) || [];
     case "daemon_running":
