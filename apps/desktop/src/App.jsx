@@ -14,24 +14,45 @@ import { KINDS, PALETTE } from "./kinds";
 import StepNode from "./StepNode";
 import Inspector from "./Inspector";
 import { TEMPLATES } from "./templates";
+import FloatingPanel from "./FloatingPanel";
+import CommandSearch from "./CommandSearch";
 
 const nodeTypes = { step: StepNode };
 const WAKTU = new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "medium" });
 const errText = (e) => (typeof e === "string" ? e : e?.message || String(e));
+const isTypingTarget = (el) => el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
 
 function Editor({ workflow, onSaved, onDeleted, onDirty }) {
   const flow = useReactFlow();
+  const canvasRef = useRef(null);
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [name, setName] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [dirty, setDirty] = useState(false);
+  const [saveState, setSaveState] = useState("saved"); // "saved" | "saving" | "unsaved"
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("props");
   const [runs, setRuns] = useState([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Floating panels
+  const [libraryOpen, setLibraryOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [panelOrder, setPanelOrder] = useState(["library", "inspector"]);
+  const bringToFront = (id) => setPanelOrder((o) => [...o.filter((p) => p !== id), id]);
+
+  // Execution console (bottom, resizable height)
+  const [consoleTab, setConsoleTab] = useState("overview");
+  const [consoleHeight, setConsoleHeight] = useState(150);
+  const [consoleExpanded, setConsoleExpanded] = useState(false);
+  const consoleDrag = useRef(null);
+
   const base = useRef(workflow);
+  const historyStack = useRef([]);
+  const futureStack = useRef([]);
+  const skipHistory = useRef(false);
 
   useEffect(() => {
     const loaded = toFlow(workflow);
@@ -41,8 +62,11 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
     setName(workflow.name);
     setEnabled(workflow.enabled);
     setDirty(false);
+    setSaveState("saved");
     setMessage(null);
     setConfirmDelete(false);
+    historyStack.current = [];
+    futureStack.current = [];
     api.history({ id: workflow.id }).then(setRuns).catch(() => setRuns([]));
     setTimeout(() => flow.fitView({ padding: 0.3, maxZoom: 1 }), 50);
   }, [workflow.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,9 +74,44 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
   useEffect(() => onDirty(dirty), [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selected = nodes.find((n) => n.selected);
-  const touch = () => setDirty(true);
+  const touch = () => {
+    setDirty(true);
+    setSaveState("unsaved");
+  };
+
+  const snapshot = () => ({
+    nodes: nodes.map((n) => ({ ...n, data: { ...n.data } })),
+    edges: edges.map((e) => ({ ...e })),
+  });
+  const pushHistory = () => {
+    if (skipHistory.current) return;
+    historyStack.current.push(snapshot());
+    if (historyStack.current.length > 50) historyStack.current.shift();
+    futureStack.current = [];
+  };
+  const undo = () => {
+    if (!historyStack.current.length) return;
+    const prev = historyStack.current.pop();
+    futureStack.current.push(snapshot());
+    skipHistory.current = true;
+    setNodes(prev.nodes);
+    setEdges(prev.edges);
+    skipHistory.current = false;
+    touch();
+  };
+  const redo = () => {
+    if (!futureStack.current.length) return;
+    const next = futureStack.current.pop();
+    historyStack.current.push(snapshot());
+    skipHistory.current = true;
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    skipHistory.current = false;
+    touch();
+  };
 
   const patchNode = (id, patch) => {
+    pushHistory();
     setNodes((all) => all.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n)));
     touch();
   };
@@ -63,6 +122,7 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
         setMessage({ kind: "error", text: "Sambungan ini membuat alur berputar, jadi ditolak." });
         return;
       }
+      pushHistory();
       setEdges((all) => [
         ...all.filter((e) => !(e.source === c.source && e.sourceHandle === c.sourceHandle)),
         { id: `${c.source}:${c.sourceHandle}`, ...c },
@@ -70,11 +130,11 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
       setMessage(null);
       touch();
     },
-    [edges, setEdges],
+    [edges, setEdges], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const addNode = (type) => {
-    // Diletakkan di kanan node yang sedang dipilih (atau yang terakhir), agar alur terbaca kiri ke kanan.
+    pushHistory();
     const anchor = selected ?? nodes[nodes.length - 1];
     const at = { x: (anchor?.position.x ?? 0) + 280, y: anchor?.position.y ?? 120 };
     while (nodes.some((n) => Math.abs(n.position.x - at.x) < 200 && Math.abs(n.position.y - at.y) < 90)) {
@@ -82,7 +142,8 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
     }
     const node = newNode(type, at);
     setNodes((all) => [...all.map((n) => ({ ...n, selected: false })), { ...node, selected: true }]);
-    setTab("props");
+    setInspectorOpen(true);
+    bringToFront("inspector");
     touch();
     setTimeout(() => flow.fitView({ padding: 0.3, maxZoom: 1, duration: 250 }), 30);
   };
@@ -94,6 +155,7 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
     });
 
   const removeNode = (id) => {
+    pushHistory();
     setNodes((all) => all.filter((n) => n.id !== id));
     setEdges((all) => all.filter((e) => e.source !== id && e.target !== id));
     touch();
@@ -106,14 +168,17 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
   });
 
   const save = async () => {
+    setSaveState("saving");
     try {
       const saved = await api.save_workflow({ workflow: build() });
       base.current = saved;
       setDirty(false);
+      setSaveState("saved");
       onSaved(saved);
       return true;
     } catch (e) {
       setMessage({ kind: "error", text: errText(e) });
+      setSaveState("unsaved");
       return false;
     }
   };
@@ -127,7 +192,8 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
       const status = Object.fromEntries(result.steps.map((s) => [s.node_id, s.status]));
       setNodes((all) => all.map((n) => ({ ...n, data: { ...n.data, status: status[n.id] } })));
       setRuns(await api.history({ id: workflow.id }));
-      setTab("history");
+      setConsoleTab("overview");
+      setConsoleExpanded(true);
       setMessage({
         kind: result.status === "success" ? "ok" : "error",
         text: result.status === "success" ? "Selesai tanpa error." : "Eksekusi berhenti karena ada node yang gagal.",
@@ -155,10 +221,91 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
     }
   };
 
-  const labels = useMemo(
-    () => Object.fromEntries(nodes.map((n) => [n.id, n.data.label])),
-    [nodes],
-  );
+  const labels = useMemo(() => Object.fromEntries(nodes.map((n) => [n.id, n.data.label])), [nodes]);
+
+  const commands = useMemo(() => {
+    const nodeCmds = PALETTE.flatMap(([, kinds]) =>
+      kinds.map((k) => ({
+        id: `add-${k}`,
+        label: `Tambah node: ${KINDS[k].title}`,
+        group: KINDS[k].group,
+        hint: "Node",
+        action: () => addNode(k),
+      })),
+    );
+    return [
+      ...nodeCmds,
+      { id: "run", label: "Jalankan workflow", group: "action", hint: "Ctrl+Enter", action: run },
+      { id: "save", label: "Simpan workflow", group: "action", hint: "Ctrl+S", action: save },
+      {
+        id: "toggle-library",
+        label: libraryOpen ? "Tutup Node Library" : "Buka Node Library",
+        group: "default",
+        hint: "Ctrl+Space",
+        action: () => setLibraryOpen((v) => !v),
+      },
+      {
+        id: "toggle-console",
+        label: consoleExpanded ? "Perkecil Execution Console" : "Perbesar Execution Console",
+        group: "default",
+        action: () => setConsoleExpanded((v) => !v),
+      },
+      { id: "undo", label: "Undo", group: "default", hint: "Ctrl+Z", action: undo },
+      { id: "redo", label: "Redo", group: "default", hint: "Ctrl+Shift+Z", action: redo },
+    ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [libraryOpen, consoleExpanded, nodes, selected]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        setLibraryOpen((v) => !v);
+      } else if (e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen(true);
+      } else if (e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        run();
+      } else if (e.key.toLowerCase() === "z" && e.shiftKey) {
+        if (isTypingTarget(document.activeElement)) return;
+        e.preventDefault();
+        redo();
+      } else if (e.key.toLowerCase() === "z") {
+        if (isTypingTarget(document.activeElement)) return;
+        e.preventDefault();
+        undo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, nodes, edges, name, enabled]);
+
+  const startConsoleResize = (e) => {
+    consoleDrag.current = { startY: e.clientY, startH: consoleHeight };
+    const onMove = (ev) => {
+      if (!consoleDrag.current) return;
+      const delta = consoleDrag.current.startY - ev.clientY;
+      const h = Math.min(Math.max(consoleDrag.current.startH + delta, 46), 520);
+      setConsoleHeight(h);
+      setConsoleExpanded(h > 100);
+    };
+    const onUp = () => {
+      consoleDrag.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const lastRun = runs[0];
 
   return (
     <div className="editor">
@@ -185,15 +332,33 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
             }}
           />
         </div>
+
+        <button
+          className={`btn btn-small btn-toggle ${libraryOpen ? "is-active" : ""}`}
+          onClick={() => setLibraryOpen((v) => !v)}
+          title="Node Library (Ctrl+Space)"
+        >
+          <LibraryIcon />
+          Node Library
+        </button>
+
+        <button className="btn btn-small" onClick={() => setCmdOpen(true)} title="Cari (Ctrl+K)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.3-4.3" />
+          </svg>
+          Cari <kbd>Ctrl K</kbd>
+        </button>
+
         <span className="spacer" />
         {message && <span className={`msg msg-${message.kind}`}>{message.text}</span>}
+
+        <SaveStatus state={saveState} />
+
         <button className="btn" onClick={exportIt} title="Simpan salinan workflow ini sebagai file .json">
           Ekspor
         </button>
-        <button className={`btn ${dirty ? "btn-attn" : ""}`} onClick={save} disabled={!dirty}>
-          {dirty ? "Simpan" : "Tersimpan"}
-        </button>
-        <button className="btn btn-primary" onClick={run} disabled={busy}>
+        <button className="btn btn-run" onClick={run} disabled={busy} title="Jalankan workflow (Ctrl+Enter)">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7z" />
           </svg>
@@ -201,53 +366,22 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
         </button>
       </header>
 
-      <div className="workspace">
-        <aside className="palette" aria-label="Tambah node">
-          {PALETTE.map(([title, kinds]) => (
-            <section key={title}>
-              <h3>{title}</h3>
-              {kinds.map((k) => (
-                <button key={k} className={`chip chip-${KINDS[k].group}`} onClick={() => addNode(k)}>
-                  {KINDS[k].title}
-                </button>
-              ))}
-            </section>
-          ))}
-          <section className="palette-foot">
-            {confirmDelete ? (
-              <button className="btn btn-danger" onClick={() => onDeleted(workflow.id)}>
-                Yakin hapus?
-              </button>
-            ) : (
-              <button className="btn btn-ghost" onClick={() => setConfirmDelete(true)}>
-                Hapus workflow
-              </button>
-            )}
-          </section>
-        </aside>
-
-        <main
-          className="canvas"
-          onMouseMove={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            const el = e.currentTarget.querySelector(".canvas-spotlight");
-            if (!el) return;
-            el.style.setProperty("--mx", `${e.clientX - r.left}px`);
-            el.style.setProperty("--my", `${e.clientY - r.top}px`);
-            el.classList.add("is-active");
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.querySelector(".canvas-spotlight")?.classList.remove("is-active");
-          }}
-        >
-          <div className="canvas-spotlight" aria-hidden="true" />
+      <div className="workspace workspace-canvasfull">
+        <main className="canvas" ref={canvasRef}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
             onNodesChange={(c) => {
               onNodesChange(c);
-              if (c.some((x) => x.type === "position" && x.dragging === false)) touch();
+              if (c.some((x) => x.type === "position" && x.dragging === false)) {
+                pushHistory();
+                touch();
+              }
+              if (c.some((x) => x.type === "select" && x.selected)) {
+                setInspectorOpen(true);
+                bringToFront("inspector");
+              }
               if (c.some((x) => x.type === "remove")) touch();
             }}
             onEdgesChange={(c) => {
@@ -258,23 +392,64 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
             deleteKeyCode={["Delete", "Backspace"]}
             colorMode="dark"
             defaultEdgeOptions={{ animated: false }}
+            fitViewOptions={{ padding: 0.3 }}
           >
             <Background gap={22} size={1.2} color="#2A2A2A" />
-            <Controls showInteractive={false} />
+            <Controls showInteractive={false} position="bottom-left" style={{ marginBottom: consoleHeight + 16 }} />
           </ReactFlow>
-        </main>
 
-        <aside className="side">
-          <div className="tabs" role="tablist">
-            <button role="tab" aria-selected={tab === "props"} onClick={() => setTab("props")}>
-              Properti
-            </button>
-            <button role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>
-              Riwayat
-            </button>
-          </div>
-          {tab === "props" ? (
-            selected ? (
+          {libraryOpen && (
+            <FloatingPanel
+              id="library"
+              title="Node Library"
+              icon={<LibraryIcon />}
+              defaultSide="left"
+              defaultWidth={232}
+              defaultHeight={460}
+              bounds={canvasRef}
+              onClose={() => setLibraryOpen(false)}
+              zIndex={panelOrder.indexOf("library") + 2}
+              onFocus={bringToFront}
+            >
+              <div className="palette-float">
+                {PALETTE.map(([title, kinds]) => (
+                  <section key={title}>
+                    <h3>{title}</h3>
+                    {kinds.map((k) => (
+                      <button key={k} className={`chip chip-${KINDS[k].group}`} onClick={() => addNode(k)}>
+                        {KINDS[k].title}
+                      </button>
+                    ))}
+                  </section>
+                ))}
+                <section className="palette-foot">
+                  {confirmDelete ? (
+                    <button className="btn btn-danger" onClick={() => onDeleted(workflow.id)}>
+                      Yakin hapus?
+                    </button>
+                  ) : (
+                    <button className="btn btn-ghost" onClick={() => setConfirmDelete(true)}>
+                      Hapus workflow
+                    </button>
+                  )}
+                </section>
+              </div>
+            </FloatingPanel>
+          )}
+
+          {inspectorOpen && selected && (
+            <FloatingPanel
+              id="inspector"
+              title={`Inspector — ${selected.data.label}`}
+              icon={<InspectorIcon />}
+              defaultSide="right"
+              defaultWidth={320}
+              defaultHeight={480}
+              bounds={canvasRef}
+              onClose={() => setInspectorOpen(false)}
+              zIndex={panelOrder.indexOf("inspector") + 2}
+              onFocus={bringToFront}
+            >
               <Inspector
                 key={selected.id}
                 node={selected}
@@ -282,18 +457,126 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
                 onRetype={(type) => retype(selected.id, type)}
                 onRemove={() => removeNode(selected.id)}
               />
-            ) : (
-              <p className="note pad">
-                Pilih node untuk mengubah isinya. Tarik dari titik di kanan sebuah node ke titik di kiri node lain untuk
-                menyambungkan alur.
-              </p>
-            )
-          ) : (
-            <History runs={runs} labels={labels} />
+            </FloatingPanel>
           )}
-        </aside>
+
+          {!selected && (
+            <div className="canvas-hint">
+              Pilih node untuk membuka Inspector, atau tekan <kbd>Ctrl</kbd>+<kbd>Space</kbd> untuk Node Library.
+            </div>
+          )}
+        </main>
       </div>
+
+      <section className={`exec-console ${consoleExpanded ? "is-expanded" : ""}`} style={{ height: consoleHeight }}>
+        <div className="console-grip" onPointerDown={startConsoleResize} title="Seret untuk mengubah tinggi" />
+        <header className="console-head">
+          <button
+            className="console-expand"
+            onClick={() => {
+              const next = !consoleExpanded;
+              setConsoleExpanded(next);
+              setConsoleHeight(next ? 320 : 46);
+            }}
+            title={consoleExpanded ? "Perkecil" : "Perbesar"}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={consoleExpanded ? "flip" : ""}>
+              <path d="M18 15l-6-6-6 6" />
+            </svg>
+          </button>
+          <strong>Execution Console</strong>
+          {lastRun && (
+            <span className={`console-status dot-${lastRun.status}`}>
+              {lastRun.status === "success" ? "Berhasil" : "Gagal"} · {WAKTU.format(new Date(lastRun.started_at))}
+            </span>
+          )}
+          <div className="console-tabs" role="tablist">
+            {["overview", "history"].map((t) => (
+              <button
+                key={t}
+                role="tab"
+                aria-selected={consoleTab === t}
+                onClick={() => {
+                  setConsoleTab(t);
+                  setConsoleExpanded(true);
+                  setConsoleHeight((h) => (h < 100 ? 320 : h));
+                }}
+              >
+                {t === "overview" ? "Overview" : "Riwayat"}
+              </button>
+            ))}
+          </div>
+          <span className="spacer" />
+        </header>
+        {consoleExpanded && (
+          <div className="console-body">
+            {consoleTab === "overview" ? <ConsoleOverview run={lastRun} labels={labels} /> : <History runs={runs} labels={labels} />}
+          </div>
+        )}
+      </section>
+
+      <CommandSearch open={cmdOpen} onClose={() => setCmdOpen(false)} commands={commands} />
     </div>
+  );
+}
+
+function SaveStatus({ state }) {
+  const map = {
+    saved: { label: "Tersimpan", cls: "save-saved" },
+    saving: { label: "Menyimpan…", cls: "save-saving" },
+    unsaved: { label: "Belum disimpan", cls: "save-unsaved" },
+  };
+  const s = map[state] || map.saved;
+  return (
+    <span className={`save-status ${s.cls}`} title="Status penyimpanan lokal">
+      <span className="save-dot" />
+      {s.label}
+    </span>
+  );
+}
+
+function ConsoleOverview({ run, labels }) {
+  if (!run) return <p className="note pad">Belum ada eksekusi. Tekan Jalankan untuk melihat hasil di sini.</p>;
+  return (
+    <div className="console-overview">
+      <div className={`overview-banner banner-${run.status}`}>
+        <span className="dot" />
+        <div>
+          <strong>{run.status === "success" ? "Workflow selesai dengan sukses!" : "Workflow berhenti karena ada node yang gagal."}</strong>
+          <small>
+            {run.steps.length} node dieksekusi · {WAKTU.format(new Date(run.started_at))}
+          </small>
+        </div>
+      </div>
+      <ul className="overview-steps">
+        {run.steps.map((s, i) => (
+          <li key={i} className={`step-row row-${s.status}`}>
+            <span className={`dot dot-${s.status}`} />
+            <strong>{labels[s.node_id] ?? s.label}</strong>
+            <em>{s.status === "success" ? "Success" : "Failed"}</em>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function LibraryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </svg>
+  );
+}
+function InspectorIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M4 4h16v16H4z" />
+      <path d="M4 9h16" />
+    </svg>
   );
 }
 
@@ -337,7 +620,7 @@ function Welcome({ onTemplate, onNew, onImport }) {
         </li>
         <li>
           <strong>Tambah node</strong>
-          Klik jenis node di sisi kiri kanvas.
+          Buka Node Library (Ctrl+Space) atau tekan Ctrl+K untuk mencari.
         </li>
         <li>
           <strong>Sambungkan</strong>
@@ -345,7 +628,7 @@ function Welcome({ onTemplate, onNew, onImport }) {
         </li>
         <li>
           <strong>Simpan &amp; jalankan</strong>
-          Hasil tiap node muncul di tab Riwayat.
+          Hasil tiap node muncul di Execution Console.
         </li>
       </ol>
 
@@ -416,7 +699,6 @@ export default function App() {
 
   const current = list.find((w) => w.id === currentId);
 
-  /** Pindah workflow; kalau ada perubahan belum disimpan, minta klik sekali lagi. */
   const go = (id) => {
     if (id === currentId) return;
     if (dirty && pendingId !== id) {
