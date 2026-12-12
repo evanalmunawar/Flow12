@@ -480,7 +480,7 @@ export default function App() {
     <div className="app">
       <nav className="sidebar">
         <div className="brand">
-          <span className="logo" aria-hidden="true" />
+          <img className="logo" src="/icon.svg" alt="" aria-hidden="true" />
           Flow12
         </div>
 
