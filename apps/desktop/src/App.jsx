@@ -45,7 +45,7 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
 
   // Execution console (bottom, resizable height)
   const [consoleTab, setConsoleTab] = useState("overview");
-  const [consoleHeight, setConsoleHeight] = useState(150);
+  const [consoleHeight, setConsoleHeight] = useState(46);
   const [consoleExpanded, setConsoleExpanded] = useState(false);
   const consoleDrag = useRef(null);
 

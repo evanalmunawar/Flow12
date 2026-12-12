@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const SNAP_MARGIN = 28; // jarak dari tepi kanvas yang memicu snap
-const EDGE_GAP = 14;
+const EDGE_GAP = 18;
 
 /**
  * Panel mengambang yang bisa di-drag lewat header, di-resize dari sudut kanan-bawah,
