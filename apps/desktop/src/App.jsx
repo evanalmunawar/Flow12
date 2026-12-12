@@ -45,7 +45,7 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
 
   // Execution console (bottom, resizable height)
   const [consoleTab, setConsoleTab] = useState("overview");
-  const [consoleHeight, setConsoleHeight] = useState(46);
+  const [consoleHeight, setConsoleHeight] = useState(150);
   const [consoleExpanded, setConsoleExpanded] = useState(false);
   const consoleDrag = useRef(null);
 
@@ -311,17 +311,18 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
     <div className="editor">
       <header className="topbar">
         <div className="title-group">
-          <label className={`switch ${enabled ? "is-on" : ""}`} title="Jadwal dan pantau folder hanya berjalan saat aktif">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => {
-                setEnabled(e.target.checked);
-                touch();
-              }}
-            />
-            <span>{enabled ? "● Aktif" : "○ Nonaktif"}</span>
-          </label>
+          <button
+            type="button"
+            className={`status-pill ${enabled ? "is-on" : ""}`}
+            title="Jadwal dan pantau folder hanya berjalan saat aktif"
+            onClick={() => {
+              setEnabled((v) => !v);
+              touch();
+            }}
+          >
+            <span className="status-dot" />
+            {enabled ? "Aktif" : "Nonaktif"}
+          </button>
           <input
             className="title-input"
             aria-label="Nama workflow"
@@ -342,12 +343,13 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
           Node Library
         </button>
 
-        <button className="btn btn-small" onClick={() => setCmdOpen(true)} title="Cari (Ctrl+K)">
+        <button className="btn btn-small btn-search" onClick={() => setCmdOpen(true)} title="Cari (Ctrl+K)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="M21 21l-4.3-4.3" />
           </svg>
-          Cari <kbd>Ctrl K</kbd>
+          <span>Cari</span>
+          <kbd>Ctrl K</kbd>
         </button>
 
         <span className="spacer" />
@@ -405,7 +407,7 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
               icon={<LibraryIcon />}
               defaultSide="left"
               defaultWidth={232}
-              defaultHeight={460}
+              defaultHeight={400}
               bounds={canvasRef}
               onClose={() => setLibraryOpen(false)}
               zIndex={panelOrder.indexOf("library") + 2}
@@ -444,7 +446,7 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
               icon={<InspectorIcon />}
               defaultSide="right"
               defaultWidth={320}
-              defaultHeight={480}
+              defaultHeight={420}
               bounds={canvasRef}
               onClose={() => setInspectorOpen(false)}
               zIndex={panelOrder.indexOf("inspector") + 2}
@@ -576,6 +578,31 @@ function InspectorIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <path d="M4 4h16v16H4z" />
       <path d="M4 9h16" />
+    </svg>
+  );
+}
+function ImportIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M12 3v12" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M4 20h16" />
+    </svg>
+  );
+}
+function PlusIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+function HelpIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9a2.5 2.5 0 0 1 4.6 1.4c0 1.6-2.1 1.9-2.1 3.3" />
+      <path d="M12 17.2h.01" />
     </svg>
   );
 }
@@ -781,18 +808,23 @@ export default function App() {
     <div className="app">
       <nav className="sidebar">
         <div className="brand">
-          <img className="logo" src="/icon.svg" alt="" aria-hidden="true" />
-          Flow12
+          <span className="logo-wrap">
+            <img className="logo" src="/icon.svg" alt="" aria-hidden="true" />
+          </span>
+          <span className="brand-text">
+            Flow12
+            <span className="brand-sub">Otomatisasi lokal</span>
+          </span>
         </div>
 
         <div className="side-head">
           <h2>Workflow</h2>
           <div className="side-actions">
-            <button className="btn btn-small" onClick={importFile} title="Impor workflow dari file .json">
-              Impor
+            <button className="btn btn-icon" onClick={importFile} title="Impor workflow dari file .json">
+              <ImportIcon />
             </button>
-            <button className="btn btn-small" onClick={() => setAdding(true)}>
-              + Baru
+            <button className="btn btn-icon btn-icon-primary" onClick={() => setAdding(true)} title="Workflow baru">
+              <PlusIcon />
             </button>
           </div>
         </div>
@@ -806,10 +838,13 @@ export default function App() {
           {list.map((w) => (
             <li key={w.id}>
               <button className={w.id === currentId ? "is-current" : ""} onClick={() => go(w.id)}>
-                <span className="wf-name">{w.name}</span>
-                <span className="wf-meta">
-                  {w.enabled ? KINDS[w.nodes[w.entry_node]?.kind.type]?.title : "nonaktif"}
-                  {w.id === currentId && dirty && <span className="unsaved"> · belum disimpan</span>}
+                <span className={`wf-status ${w.enabled ? "is-on" : ""}`} />
+                <span className="wf-main">
+                  <span className="wf-name">{w.name}</span>
+                  <span className="wf-meta">
+                    {w.enabled ? KINDS[w.nodes[w.entry_node]?.kind.type]?.title : "nonaktif"}
+                    {w.id === currentId && dirty && <span className="unsaved"> · belum disimpan</span>}
+                  </span>
                 </span>
               </button>
             </li>
@@ -818,6 +853,7 @@ export default function App() {
         </ul>
 
         <button className="btn btn-ghost help-link" onClick={() => go(null)}>
+          <HelpIcon />
           Contoh &amp; cara pakai
         </button>
 

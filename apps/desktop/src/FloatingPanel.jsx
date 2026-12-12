@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const SNAP_MARGIN = 28; // jarak dari tepi kanvas yang memicu snap
-const EDGE_GAP = 18;
+const EDGE_GAP = 14;
 
 /**
  * Panel mengambang yang bisa di-drag lewat header, di-resize dari sudut kanan-bawah,
@@ -106,16 +106,56 @@ export default function FloatingPanel({
     window.removeEventListener("pointerup", stopResize);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const style = { width: size.w, height: size.h, zIndex };
+  // Panel tidak boleh pernah melebihi ruang kanvas yang sebenarnya tersedia —
+  // termasuk saat Execution Console diperbesar/diperkecil atau jendela di-resize,
+  // bukan cuma saat sedang di-drag/resize secara aktif.
+  const clampToBounds = () => {
+    const b = getBoundsRect();
+    if (!b) return;
+    setSize((s) => ({
+      w: Math.min(s.w, Math.max(minWidth, b.width - EDGE_GAP * 2)),
+      h: Math.min(s.h, Math.max(minHeight, b.height - EDGE_GAP * 2)),
+    }));
+    setPos((p) => {
+      if (!p) return p;
+      const maxX = Math.max(EDGE_GAP, b.width - size.w - EDGE_GAP);
+      const maxY = Math.max(EDGE_GAP, b.height - size.h - EDGE_GAP);
+      const next = { ...p };
+      if (next.x != null) next.x = Math.min(Math.max(next.x, EDGE_GAP), maxX);
+      next.y = Math.min(Math.max(next.y, EDGE_GAP), maxY);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const el = bounds?.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => clampToBounds());
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bounds]);
+
+  // Batas efektif untuk tinggi saat ini (dipakai di style, bukan cuma saat resize aktif)
+  const liveBoundsRect = getBoundsRect();
+  const maxH = liveBoundsRect ? Math.max(minHeight, liveBoundsRect.height - EDGE_GAP * 2) : size.h;
+  const maxW = liveBoundsRect ? Math.max(minWidth, liveBoundsRect.width - EDGE_GAP * 2) : size.w;
+  const effectiveW = Math.min(size.w, maxW);
+  const effectiveH = Math.min(size.h, maxH);
+
+  const style = { width: effectiveW, height: effectiveH, zIndex };
+  const maxTop = liveBoundsRect ? Math.max(EDGE_GAP, liveBoundsRect.height - effectiveH - EDGE_GAP) : undefined;
+  const clampTop = (y) => (maxTop != null ? Math.min(Math.max(y ?? EDGE_GAP, EDGE_GAP), maxTop) : y ?? EDGE_GAP);
   if (side === "left") {
     style.left = EDGE_GAP;
-    style.top = pos?.y ?? EDGE_GAP;
+    style.top = clampTop(pos?.y);
   } else if (side === "right") {
     style.right = EDGE_GAP;
-    style.top = pos?.y ?? EDGE_GAP;
+    style.top = clampTop(pos?.y);
   } else {
-    style.left = pos?.x ?? EDGE_GAP;
-    style.top = pos?.y ?? EDGE_GAP;
+    const maxLeft = liveBoundsRect ? Math.max(EDGE_GAP, liveBoundsRect.width - effectiveW - EDGE_GAP) : undefined;
+    style.left = maxLeft != null ? Math.min(Math.max(pos?.x ?? EDGE_GAP, EDGE_GAP), maxLeft) : pos?.x ?? EDGE_GAP;
+    style.top = clampTop(pos?.y);
   }
 
   return (
