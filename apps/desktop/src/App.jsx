@@ -163,26 +163,28 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
   return (
     <div className="editor">
       <header className="topbar">
-        <input
-          className="title-input"
-          aria-label="Nama workflow"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            touch();
-          }}
-        />
-        <label className="switch" title="Jadwal dan pantau folder hanya berjalan saat aktif">
+        <div className="title-group">
+          <label className={`switch ${enabled ? "is-on" : ""}`} title="Jadwal dan pantau folder hanya berjalan saat aktif">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(e) => {
+                setEnabled(e.target.checked);
+                touch();
+              }}
+            />
+            <span>{enabled ? "● Aktif" : "○ Nonaktif"}</span>
+          </label>
           <input
-            type="checkbox"
-            checked={enabled}
+            className="title-input"
+            aria-label="Nama workflow"
+            value={name}
             onChange={(e) => {
-              setEnabled(e.target.checked);
+              setName(e.target.value);
               touch();
             }}
           />
-          <span>{enabled ? "Aktif" : "Nonaktif"}</span>
-        </label>
+        </div>
         <span className="spacer" />
         {message && <span className={`msg msg-${message.kind}`}>{message.text}</span>}
         <button className="btn" onClick={exportIt} title="Simpan salinan workflow ini sebagai file .json">
@@ -192,6 +194,9 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
           {dirty ? "Simpan" : "Tersimpan"}
         </button>
         <button className="btn btn-primary" onClick={run} disabled={busy}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5v14l11-7z" />
+          </svg>
           {busy ? "Berjalan…" : "Jalankan"}
         </button>
       </header>
@@ -221,7 +226,21 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
           </section>
         </aside>
 
-        <main className="canvas">
+        <main
+          className="canvas"
+          onMouseMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            const el = e.currentTarget.querySelector(".canvas-spotlight");
+            if (!el) return;
+            el.style.setProperty("--mx", `${e.clientX - r.left}px`);
+            el.style.setProperty("--my", `${e.clientY - r.top}px`);
+            el.classList.add("is-active");
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.querySelector(".canvas-spotlight")?.classList.remove("is-active");
+          }}
+        >
+          <div className="canvas-spotlight" aria-hidden="true" />
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -240,7 +259,7 @@ function Editor({ workflow, onSaved, onDeleted, onDirty }) {
             colorMode="dark"
             defaultEdgeOptions={{ animated: false }}
           >
-            <Background gap={22} size={1.2} color="#1b2750" />
+            <Background gap={22} size={1.2} color="#2A2A2A" />
             <Controls showInteractive={false} />
           </ReactFlow>
         </main>
