@@ -13,6 +13,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/), dan proyek ini
 - Trigger jadwal (cron) dan pantau file lewat `flow12d daemon`
 - Perintah `new`, `run`, dan `daemon`
 - Validasi menolak alur yang berputar
+- IPC lokal antara UI dan daemon (Unix socket / named pipe); satu daemon per folder data
+- Aplikasi desktop (Tauri + React): kanvas, panel properti, riwayat eksekusi, kontrol daemon
+- CI mengunggah installer sebagai artifact
 
 ---
 

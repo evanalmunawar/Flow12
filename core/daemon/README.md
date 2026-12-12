@@ -25,12 +25,12 @@ core/daemon/
 │   ├── http.rs         ← node HTTP Request
 │   ├── script.rs       ← node Condition & Transform
 │   ├── scheduler.rs    ← pemicu cron & pantau file
+│   ├── daemon.rs       ← loop daemon & penjawab IPC
+│   ├── ipc.rs          ← socket lokal ke UI
 │   └── run_log.rs      ← log eksekusi
 ├── tests/              ← test node & scheduler
 └── README.md           ← file ini
 ```
-
-IPC server belum dibuat.
 
 ## Menjalankan untuk Development
 

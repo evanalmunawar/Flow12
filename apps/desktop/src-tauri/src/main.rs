@@ -1,0 +1,158 @@
+// Di Windows, hilangkan jendela konsol pada build release.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+//! Aplikasi desktop Flow12.
+//!
+//! UI hanya membaca dan menyimpan file workflow. Semua eksekusi diteruskan ke
+//! daemon lewat IPC. Daemon adalah proses terpisah: file program yang sama,
+//! dijalankan dengan argumen `--daemon`.
+
+use flow12d::executor::Execution;
+use flow12d::ipc::{send, Request, Response};
+use flow12d::model::Workflow;
+use flow12d::storage::{data_dir, WorkflowStore};
+use flow12d::{daemon, run_log};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+use uuid::Uuid;
+
+type CmdResult<T> = Result<T, String>;
+
+fn root() -> CmdResult<PathBuf> {
+    data_dir().map_err(|e| e.to_string())
+}
+
+fn store() -> CmdResult<WorkflowStore> {
+    Ok(WorkflowStore::new(root()?))
+}
+
+fn daemon_up() -> bool {
+    root().is_ok_and(|root| send(&root, &Request::Ping).is_ok())
+}
+
+fn spawn_daemon() -> CmdResult<()> {
+    if daemon_up() {
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut command = Command::new(exe);
+    command
+        .arg("--daemon")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    // Proses daemon harus tetap hidup setelah jendela ditutup.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0208);
+
+    command.spawn().map_err(|e| e.to_string())?;
+
+    let mulai = Instant::now();
+    while mulai.elapsed() < Duration::from_secs(5) {
+        if daemon_up() {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err("daemon tidak kunjung aktif".into())
+}
+
+#[tauri::command]
+fn list_workflows() -> CmdResult<Vec<Workflow>> {
+    let mut all = store()?.load_all().map_err(|e| e.to_string())?;
+    all.sort_by_key(|w| std::cmp::Reverse(w.updated_at));
+    Ok(all)
+}
+
+#[tauri::command]
+fn new_workflow(name: String) -> CmdResult<Workflow> {
+    let mut workflow = Workflow::new_empty(name);
+    store()?.save(&mut workflow).map_err(|e| e.to_string())?;
+    Ok(workflow)
+}
+
+/// Menolak workflow yang tidak valid (mis. alur berputar) sebelum disimpan.
+#[tauri::command]
+fn save_workflow(mut workflow: Workflow) -> CmdResult<Workflow> {
+    workflow.validate().map_err(|e| e.to_string())?;
+    store()?.save(&mut workflow).map_err(|e| e.to_string())?;
+    Ok(workflow)
+}
+
+#[tauri::command]
+fn delete_workflow(id: Uuid) -> CmdResult<()> {
+    store()?.delete(id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn history(id: Uuid) -> CmdResult<Vec<Execution>> {
+    run_log::recent(&root()?, id, 20).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn daemon_running() -> bool {
+    daemon_up()
+}
+
+#[tauri::command]
+async fn start_daemon() -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(spawn_daemon)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn stop_daemon() -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(|| {
+        send(&root()?, &Request::Stop)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn run_workflow(id: Uuid) -> CmdResult<Execution> {
+    tauri::async_runtime::spawn_blocking(move || {
+        spawn_daemon()?;
+        match send(&root()?, &Request::Run { id }).map_err(|e| e.to_string())? {
+            Response::Run { execution } => Ok(execution),
+            Response::Error { message } => Err(message),
+            Response::Ok => Err("balasan daemon tidak dikenal".into()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--daemon") {
+        let result = root().and_then(|root| daemon::serve(&root).map_err(|e| e.to_string()));
+        std::process::exit(i32::from(result.is_err()));
+    }
+
+    tauri::Builder::default()
+        .setup(|_| {
+            let _ = spawn_daemon();
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_workflows,
+            new_workflow,
+            save_workflow,
+            delete_workflow,
+            history,
+            daemon_running,
+            start_daemon,
+            stop_daemon,
+            run_workflow,
+        ])
+        .run(tauri::generate_context!())
+        .expect("gagal menjalankan Flow12");
+}

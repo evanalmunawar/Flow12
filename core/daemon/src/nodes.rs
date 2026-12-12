@@ -31,6 +31,10 @@ pub fn run_command(
     process
         .args(args.iter().map(|arg| render(arg, prev)))
         .stdin(Stdio::null());
+    // Tanpa ini, tiap program memunculkan jendela konsol saat daemon
+    // dijalankan oleh aplikasi desktop.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut process, 0x0800_0000);
     if let Some(dir) = working_dir {
         process.current_dir(resolve(dir, prev));
     }

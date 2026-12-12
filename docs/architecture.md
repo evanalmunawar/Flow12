@@ -2,7 +2,10 @@
 
 ## Gambaran Besar
 
-> Status: sisi daemon (scheduler, pantau file, eksekusi, log) sudah ada. IPC dan `apps/desktop` belum, jadi bagian tentang keduanya di bawah adalah rancangan.
+> Status: daemon, IPC, dan aplikasi desktop versi pertama sudah ada. Detail yang berbeda dari rancangan awal:
+> - IPC hanya punya tiga perintah (`ping`, `run`, `stop`), satu baris JSON per permintaan. UI membaca dan menyimpan file workflow sendiri, dan daemon memuat ulang file tiap 2 detik.
+> - Daemon adalah file program aplikasi yang sama, dijalankan dengan argumen `--daemon` (atau `flow12d daemon` untuk development), bukan binary terpisah.
+> - Tray icon dan log real-time belum ada.
 
 Flow12 terdiri dari **dua proses terpisah** yang berjalan independen satu sama lain:
 

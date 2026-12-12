@@ -1,0 +1,85 @@
+// Backend tiruan untuk menjalankan UI di browser biasa.
+
+const now = () => new Date().toISOString();
+const db = new Map();
+const runs = new Map();
+let up = true;
+
+function blank(name) {
+  const id = crypto.randomUUID();
+  const entry = crypto.randomUUID();
+  return {
+    id,
+    name,
+    enabled: true,
+    nodes: {
+      [entry]: {
+        id: entry,
+        label: "Manual",
+        kind: { type: "TriggerManual" },
+        next: null,
+        position: { x: 40, y: 120 },
+      },
+    },
+    entry_node: entry,
+    created_at: now(),
+    updated_at: now(),
+  };
+}
+
+export default async function call(name, args) {
+  switch (name) {
+    case "list_workflows":
+      return [...db.values()];
+    case "new_workflow": {
+      const wf = blank(args.name);
+      db.set(wf.id, wf);
+      return wf;
+    }
+    case "save_workflow": {
+      const wf = { ...args.workflow, updated_at: now() };
+      db.set(wf.id, wf);
+      return wf;
+    }
+    case "delete_workflow":
+      db.delete(args.id);
+      return null;
+    case "history":
+      return runs.get(args.id) || [];
+    case "daemon_running":
+      return up;
+    case "start_daemon":
+      up = true;
+      return null;
+    case "stop_daemon":
+      up = false;
+      return null;
+    case "run_workflow": {
+      const wf = db.get(args.id);
+      const steps = [];
+      let id = wf.entry_node;
+      while (id) {
+        const node = wf.nodes[id];
+        steps.push({
+          node_id: id,
+          label: node.label,
+          status: "success",
+          output: "(contoh output)",
+          finished_at: now(),
+        });
+        id = node.next;
+      }
+      const execution = {
+        id: crypto.randomUUID(),
+        workflow_id: wf.id,
+        status: "success",
+        started_at: now(),
+        steps,
+      };
+      runs.set(wf.id, [execution, ...(runs.get(wf.id) || [])]);
+      return execution;
+    }
+    default:
+      throw new Error(`perintah tidak dikenal: ${name}`);
+  }
+}

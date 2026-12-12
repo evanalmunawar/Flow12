@@ -35,7 +35,9 @@ Flow yang biasanya butuh script custom, sekarang disusun lewat node yang tinggal
 
 ## Status
 
-Masih tahap awal. **Daemon sudah jalan** (semua node, jadwal cron, pantau file, log), tetapi aplikasi desktop dan installer **belum ada**.
+Masih tahap awal (versi 0.1). Daemon sudah lengkap (semua node, jadwal cron, pantau file, log), dan aplikasi desktop versi pertama sudah ada: kanvas drag-and-drop, jalankan workflow, riwayat eksekusi. Belum ada tray icon, log real-time, maupun installer rilis resmi.
+
+**Mencoba installer dari CI:** buka tab *Actions* di GitHub, pilih run terbaru, lalu unduh dari bagian *Artifacts* (`.deb` untuk Linux, `.exe` untuk Windows, `.dmg` untuk macOS). Installer belum ditandatangani, jadi Windows (SmartScreen) dan macOS (Gatekeeper) akan memberi peringatan.
 
 ## Mencoba Daemon
 
@@ -43,6 +45,8 @@ Masih tahap awal. **Daemon sudah jalan** (semua node, jadwal cron, pantau file, 
 cargo run -p flow12d -- new "Coba"     # buat workflow, mencetak ID
 cargo run -p flow12d -- run <id>       # jalankan sekali
 cargo run -p flow12d -- daemon         # jalankan jadwal & pantau file
+
+cd apps/desktop && pnpm install && pnpm tauri dev   # aplikasi desktop
 ```
 
 ## Fitur Utama (target v1)

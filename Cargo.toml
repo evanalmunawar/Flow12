@@ -2,10 +2,7 @@
 resolver = "2"
 members = [
     "core/daemon",
-    # "apps/desktop/src-tauri" akan ditambahkan kembali saat scaffold
-    # Tauri dikerjakan (lihat docs/roadmap.md). Dikomentari sementara
-    # supaya `cargo build`/`cargo test` dari root tetap valid selama
-    # folder tersebut belum berisi crate yang sebenarnya.
+    "apps/desktop/src-tauri",
 ]
 
 [workspace.package]

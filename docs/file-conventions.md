@@ -16,7 +16,7 @@ Folder ini diawali titik (atau berada di lokasi data aplikasi standar OS) secara
 
 ## Struktur di Dalamnya
 
-> Saat ini yang sudah dibuat daemon hanya `workflows/` dan `logs/flow12d.log` (satu baris JSON per eksekusi). `config.toml`, `tmp/`, rotasi, dan pembersihan otomatis masih rencana.
+> Saat ini yang sudah dibuat hanya `workflows/`, `logs/flow12d.log` (satu baris JSON per eksekusi), dan `flow12d.sock` (socket IPC, hanya di Linux/macOS). `config.toml`, `tmp/`, rotasi, dan pembersihan otomatis masih rencana.
 
 ```
 flow12/

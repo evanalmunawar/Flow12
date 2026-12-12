@@ -1,0 +1,102 @@
+//! IPC lokal antara UI dan daemon: satu baris JSON per permintaan/balasan,
+//! lewat Unix socket (Linux/macOS) atau named pipe (Windows).
+
+use crate::executor::Execution;
+use interprocess::local_socket::{prelude::*, ListenerOptions, Name, Stream};
+use serde::{Deserialize, Serialize};
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::Path;
+use uuid::Uuid;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "cmd", rename_all = "lowercase")]
+pub enum Request {
+    Ping,
+    Run { id: Uuid },
+    Stop,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Response {
+    Ok,
+    Run { execution: Execution },
+    Error { message: String },
+}
+
+#[cfg(unix)]
+fn socket_name(root: &Path) -> io::Result<Name<'static>> {
+    use interprocess::local_socket::GenericFilePath;
+    root.join("flow12d.sock").to_fs_name::<GenericFilePath>()
+}
+
+/// Nama pipe dibedakan per folder data, jadi per user.
+#[cfg(windows)]
+fn socket_name(root: &Path) -> io::Result<Name<'static>> {
+    use interprocess::local_socket::GenericNamespaced;
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    root.hash(&mut hasher);
+    format!("flow12d-{:x}", hasher.finish()).to_ns_name::<GenericNamespaced>()
+}
+
+/// Mengirim satu permintaan ke daemon dan menunggu balasannya.
+pub fn send(root: &Path, request: &Request) -> io::Result<Response> {
+    let mut stream = Stream::connect(socket_name(root)?)?;
+    write_line(&mut stream, request)?;
+    read_line(&stream)
+}
+
+/// Membuka socket dan melayani permintaan di thread terpisah. Gagal dengan
+/// `AddrInUse` kalau daemon lain sudah memakai folder data yang sama.
+pub fn serve<F>(root: &Path, handle: F) -> io::Result<()>
+where
+    F: Fn(Request) -> Response + Clone + Send + 'static,
+{
+    std::fs::create_dir_all(root)?;
+    if send(root, &Request::Ping).is_ok() {
+        return Err(io::ErrorKind::AddrInUse.into());
+    }
+    // Sisa daemon yang mati paksa: tidak ada yang menjawab, aman dihapus.
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(root.join("flow12d.sock"));
+
+    let listener = ListenerOptions::new()
+        .name(socket_name(root)?)
+        .create_sync()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let only_owner = std::fs::Permissions::from_mode(0o600);
+        std::fs::set_permissions(root.join("flow12d.sock"), only_owner)?;
+    }
+
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let handle = handle.clone();
+            std::thread::spawn(move || {
+                let response = match read_line(&stream) {
+                    Ok(request) => handle(request),
+                    Err(e) => Response::Error {
+                        message: e.to_string(),
+                    },
+                };
+                let _ = write_line(&mut stream, &response);
+            });
+        }
+    });
+    Ok(())
+}
+
+fn write_line(stream: &mut Stream, value: &impl Serialize) -> io::Result<()> {
+    let mut line = serde_json::to_vec(value)?;
+    line.push(b'\n');
+    stream.write_all(&line)?;
+    stream.flush()
+}
+
+fn read_line<T: for<'de> Deserialize<'de>>(stream: &Stream) -> io::Result<T> {
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line)?;
+    Ok(serde_json::from_str(&line)?)
+}

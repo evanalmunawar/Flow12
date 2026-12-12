@@ -2,8 +2,10 @@
 //! (lihat `docs/file-conventions.md`).
 
 use crate::executor::Execution;
+use uuid::Uuid;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub fn log_path(data_dir: &Path) -> PathBuf {
     data_dir.join("logs").join("flow12d.log")
@@ -12,6 +14,10 @@ pub fn log_path(data_dir: &Path) -> PathBuf {
 pub fn append(data_dir: &Path, execution: &Execution) -> std::io::Result<()> {
     let path = log_path(data_dir);
     std::fs::create_dir_all(data_dir.join("logs"))?;
+    // Daemon bisa mencatat dari beberapa thread sekaligus.
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
     let mut line = serde_json::to_string(execution)?;
     line.push('\n');
     std::fs::OpenOptions::new()
@@ -19,6 +25,22 @@ pub fn append(data_dir: &Path, execution: &Execution) -> std::io::Result<()> {
         .append(true)
         .open(path)?
         .write_all(line.as_bytes())
+}
+
+/// Eksekusi terakhir sebuah workflow, terbaru lebih dulu.
+pub fn recent(data_dir: &Path, workflow_id: Uuid, limit: usize) -> std::io::Result<Vec<Execution>> {
+    let text = match std::fs::read_to_string(log_path(data_dir)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    Ok(text
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str::<Execution>(line).ok())
+        .filter(|run| run.workflow_id == workflow_id)
+        .take(limit)
+        .collect())
 }
 
 #[cfg(test)]
@@ -38,5 +60,6 @@ mod tests {
         assert_eq!(isi.lines().count(), 2);
         let balik: Execution = serde_json::from_str(isi.lines().next().unwrap()).unwrap();
         assert_eq!(balik.id, run.id);
+        assert_eq!(recent(tmp.path(), run.workflow_id, 1).unwrap().len(), 1);
     }
 }

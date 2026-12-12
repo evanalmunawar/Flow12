@@ -5,9 +5,10 @@ Aplikasi UI Flow12 — dibangun dengan **Tauri + React**.
 ## Tanggung Jawab
 
 - Kanvas drag-and-drop untuk menyusun workflow (pakai [React Flow](https://reactflow.dev/))
-- Mengirim definisi workflow ke `core/daemon` lewat IPC (Tauri command)
-- Menampilkan log & status eksekusi secara real-time
-- Tray icon untuk kontrol cepat
+- Menyimpan workflow ke file JSON, dan meminta daemon menjalankannya lewat IPC (Tauri command)
+- Menampilkan riwayat dan status eksekusi per node (belum real-time)
+- Menyalakan dan menghentikan daemon
+- Tray icon untuk kontrol cepat (belum ada)
 
 UI ini **tidak pernah mengeksekusi node action secara langsung** (tidak akses filesystem/shell command sendiri). Semua eksekusi diteruskan ke daemon. Lihat [docs/architecture.md](../../docs/architecture.md) untuk penjelasan lengkap.
 
@@ -15,7 +16,7 @@ UI ini **tidak pernah mengeksekusi node action secara langsung** (tidak akses fi
 
 ```
 apps/desktop/
-├── src/              ← Source React (komponen kanvas, node UI, viewer log)
+├── src/              ← Source React (App, Inspector, StepNode, konversi workflow)
 ├── src-tauri/        ← Rust shell Tauri (command bridge ke daemon, konfigurasi native)
 └── README.md         ← file ini
 ```
@@ -36,3 +37,7 @@ pnpm tauri build
 ```
 
 Hasil build akan ada di `src-tauri/target/release/bundle/`.
+
+## Tanpa Tauri
+
+`pnpm dev` di browser biasa memakai backend tiruan di memori (`src/mockBackend.js`), berguna untuk mengerjakan tampilan saja. Daemon dan eksekusi sungguhan hanya ada di dalam aplikasi Tauri.

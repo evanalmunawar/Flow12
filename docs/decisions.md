@@ -70,3 +70,13 @@ Detail lebih lanjut akan ditambahkan mendekati waktu pengerjaan v2 — lihat [ro
 **Alternatif yang dipertimbangkan:**
 - *rquickjs* — butuh compiler C
 - *notify* (event dari OS) — bisa dipakai nanti kalau polling terasa berat untuk folder besar
+
+---
+
+## 7. Daemon dinyalakan oleh aplikasi, satu program dua peran
+
+**Keputusan:** aplikasi desktop menyalakan daemon dengan menjalankan dirinya sendiri memakai `--daemon`. UI dan daemon berkomunikasi lewat socket lokal. Daemon pertama yang membuka socket memenangkan folder data; yang kedua menolak.
+
+**Alasan:** satu file program berarti tidak ada sidecar yang bisa ketinggalan versi, dan installer tetap sederhana. Socket yang sekaligus berfungsi sebagai kunci mencegah dua daemon menjalankan workflow yang sama dua kali.
+
+**Konsekuensi:** daemon tetap hidup setelah jendela ditutup (itu tujuannya), jadi ada tombol Hentikan di UI. Sebelum memperbarui aplikasi, hentikan daemon dulu, terutama di Windows yang mengunci file program yang sedang berjalan.
